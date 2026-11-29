@@ -19,21 +19,21 @@ if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
 }
 
-const TRUSTED_BROKERAGES = [
-  'COMPASS',
-  "SOTHEBY'S INTERNATIONAL REALTY",
-  'eXp REALTY',
-  'KELLER WILLIAMS',
-  'COLDWELL BANKER',
-  'FIRST AMERICAN TITLE',
-  'FIDELITY NATIONAL TITLE',
-  'CHICAGO TITLE',
+const PLATFORM_CAPABILITIES = [
+  'AUTOMATED VOICE CALLS',
+  'OPT-IN SMS NOTIFICATIONS',
+  'SITE VISIT & TOUR REMINDERS',
+  'MULTILINGUAL INDIAN & GLOBAL VOICE',
+  'CLOSING DEADLINE ALERTS',
+  'INSTANT BROCHURE DELIVERY',
+  'CRM & LEAD SYNC',
+  'COMPLETE AUDIT LOGS',
 ];
 
 const METRICS = [
-  { value: '< 45s', label: 'Instant Lead Reply', sub: 'WhatsApp & Telegram' },
-  { value: '$420M+', numeric: 420, label: 'Deposits Protected', sub: 'Across 12,000+ Closings' },
-  { value: '99.98%', label: 'Deadline Accuracy', sub: 'State Contract Rules' },
+  { value: '< 45s', label: 'Instant Lead Reply', sub: 'Voice, SMS & WhatsApp' },
+  { value: '24/7', label: 'Automated Outreach', sub: 'Opt-In Calls & Reminders' },
+  { value: '99.98%', label: 'Deadline Accuracy', sub: 'Contract & Closing Rules' },
   { value: '100%', label: 'Audit-Ready History', sub: 'Every Action Recorded' },
 ];
 
@@ -137,7 +137,7 @@ export function LandingPage() {
         <div className="relative z-10 max-w-5xl mx-auto space-y-6">
           {/* Eyebrow Badge */}
           <div className="gsap-hero-eyebrow inline-flex items-center rounded-full border border-zinc-200/90 bg-zinc-100 px-4 py-1.5 text-sm font-medium tracking-wide text-zinc-800">
-            <span>24/7 AI Lead Assistant &bull; Automated Tour Booking &bull; Closing Deadline Tracker</span>
+            <span>24/7 AI Voice &amp; SMS Assistant &bull; Automated Tour Booking &bull; Closing Deadline Tracker</span>
           </div>
 
           {/* Authoritative Display Heading */}
@@ -204,15 +204,15 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* ── 3. Brokerage Trust Marquee (GSAP Infinite Ticker) ── */}
+      {/* ── 3. Platform Capabilities Marquee (GSAP Infinite Ticker) ── */}
       <section className="border-y border-[#E5E7EB] bg-[#FAF9F6] py-5 overflow-hidden">
         <div className="max-w-7xl mx-auto flex items-center">
           <span className="text-xs font-mono uppercase tracking-widest text-zinc-500 font-semibold px-6 shrink-0 hidden sm:inline">
-            PROTECTING TRANSACTIONS AT:
+            BUILT FOR REAL ESTATE TEAMS:
           </span>
           <div className="overflow-hidden flex-1 relative">
             <div ref={marqueeRef} className="flex gap-14 whitespace-nowrap will-change-transform">
-              {[...TRUSTED_BROKERAGES, ...TRUSTED_BROKERAGES].map((name, i) => (
+              {[...PLATFORM_CAPABILITIES, ...PLATFORM_CAPABILITIES].map((name, i) => (
                 <span
                   key={i}
                   className="text-sm font-semibold font-mono tracking-wider text-zinc-500 hover:text-zinc-800 transition-colors cursor-default"
@@ -231,7 +231,6 @@ export function LandingPage() {
           {METRICS.map((m, i) => (
             <div key={i} className="space-y-1.5">
               <div
-                data-numeric={m.numeric}
                 className="gsap-metric-counter text-4xl sm:text-5xl font-bold text-[#0A0A0A] tracking-tight font-mono"
               >
                 {m.value}
@@ -289,25 +288,28 @@ export function LandingPage() {
               className="h-7 w-auto object-contain"
             />
             <span className="text-xs text-zinc-500 sm:border-l sm:border-zinc-200 sm:pl-3">
-              Autonomous Real Estate OS &amp; Closing Suite &copy; {new Date().getFullYear()} &bull; eigenestate.com
+              EigenEstate by Prop-Via &copy; {new Date().getFullYear()} &bull; eigenestate.com &bull;{' '}
+              <a href="mailto:badalkumar@eigenestate.com" className="hover:text-[#0A0A0A] underline">
+                badalkumar@eigenestate.com
+              </a>
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-6 text-sm font-medium">
-            <Link to="/contracts" className="hover:text-[#0A0A0A] transition-colors">
-              State Rules
+            <Link to="/privacy" className="hover:text-[#0A0A0A] transition-colors">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="hover:text-[#0A0A0A] transition-colors">
+              Terms of Service
             </Link>
             <Link to="/pricing" className="hover:text-[#0A0A0A] transition-colors">
               Pricing
             </Link>
             <Link to="/security" className="hover:text-[#0A0A0A] transition-colors">
-              Security &amp; E&amp;O
+              Security &amp; Compliance
             </Link>
             <Link to="/docs" className="hover:text-[#0A0A0A] transition-colors">
               Documentation
-            </Link>
-            <Link to="/deals" className="hover:text-[#0A0A0A] transition-colors">
-              Portfolio
             </Link>
           </div>
         </div>
