@@ -281,6 +281,7 @@ async function streamMulawToPlivo(ws: WebSocket, state: ActiveStreamState, mulaw
     ws.send(
       JSON.stringify({
         event: 'playAudio',
+        ...(state.streamId ? { streamId: state.streamId } : {}),
         media: {
           contentType: 'audio/x-mulaw',
           sampleRate: 8000,
@@ -495,193 +496,218 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
     });
   });
 
-  wss.on('connection', async (ws: WebSocket, request: IncomingMessage) => {
+  wss.on('connection', (ws: WebSocket, request: IncomingMessage) => {
     const rawUrl = request.url || '';
     const [urlPathPart, queryPart] = rawUrl.split('?');
     const urlPath = urlPathPart || '';
     const sessionId = urlPath.replace('/ws/plivo/', '').trim();
     const initialGreeting = new URLSearchParams(queryPart || '').get('greeting')?.trim() || '';
 
-    const callSession = await prisma.voiceCallSession.findUnique({
-      where: { id: sessionId },
-    });
-
-    if (!callSession) {
-      logger.warn(`[Plivo Stream] Unknown callSessionId ${sessionId}; closing WS`);
-      ws.close(1008, 'Unknown call session');
-      return;
-    }
-
-    let threadId: string | null = null;
-    if (callSession.leadId) {
-      const thread = await getOrCreateLeadThread(callSession.leadId, callSession.organizationId, 'VOICE_CALL');
-      threadId = thread.id;
-    }
-
-    const state: ActiveStreamState = {
-      sessionId: callSession.id,
-      streamId: '',
-      callUuid: callSession.callUuid,
-      organizationId: callSession.organizationId,
-      leadId: callSession.leadId,
-      threadId,
-      isSpeaking: false,
-      ttsAbortController: null,
-      transcriptBuffer: [],
-      audioAccumulator: [],
-      lastVoiceFrameAt: Date.now(),
-      deepgramWs: null,
-      startedAt: Date.now(),
-      processingTurn: false,
-      transferred: false,
-    };
-
-    await prisma.voiceCallSession.update({
-      where: { id: callSession.id },
-      data: { status: 'IN_PROGRESS' },
-    }).catch(() => {});
-
-    // Open Deepgram Live Streaming STT if DEEPGRAM_API_KEY is available
-    const dgKey = process.env['DEEPGRAM_API_KEY'];
-    if (dgKey) {
-      try {
-        const dgWs = new WebSocket(
-          'wss://api.deepgram.com/v1/listen?encoding=mulaw&sample_rate=8000&channels=1&model=nova-2&interim_results=true&endpointing=350',
-          { headers: { Authorization: `Token ${dgKey}` } } as any,
-        );
-        state.deepgramWs = dgWs;
-        dgWs.on('message', (raw: Buffer) => {
-          try {
-            const evt = JSON.parse(raw.toString('utf8'));
-            const alt = evt?.channel?.alternatives?.[0];
-            const transcript = alt?.transcript?.trim();
-            if (transcript && state.isSpeaking) {
-              sendBargeInClear(ws, state);
-            }
-            if (transcript && evt.is_final) {
-              processBuyerUtterance(ws, state, transcript).catch(() => {});
-            }
-          } catch {
-            // Ignore malformed Deepgram frame
-          }
-        });
-      } catch (err: any) {
-        logger.warn(`[Plivo Stream] Deepgram live WS failed, falling back to turn buffer: ${err.message}`);
-      }
-    }
-
-    // Fallback silence timer when Deepgram live WS is not configured
-    const silenceCheckTimer = setInterval(async () => {
-      if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) return;
-      if (state.audioAccumulator.length === 0 || state.processingTurn) return;
-      if (Date.now() - state.lastVoiceFrameAt < 1100) return;
-
-      const mulawBuf = Buffer.concat(state.audioAccumulator.splice(0));
-      if (mulawBuf.length < 2400) return; // Ignore < 300ms noise bursts
-
-      const wavBuf = wrapMulawInWav(mulawBuf);
-      const stt = await transcribeAudioBuffer(wavBuf, 'audio/wav');
-      if (stt.text && stt.provider !== 'fallback') {
-        await processBuyerUtterance(ws, state, stt.text);
-      }
-    }, 350);
-
+    // Buffer early WebSocket frames (especially Plivo's immediate 'start' event)
+    // while async DB session initialization runs.
+    const pendingFrames: Array<Buffer | string> = [];
+    let frameHandler: ((raw: Buffer | string) => void) | null = null;
     ws.on('message', (raw: Buffer | string) => {
-      try {
-        const msg = JSON.parse(raw.toString());
-        if (msg.event === 'start') {
-          state.streamId = msg.start?.streamId || '';
-          logger.info(`[Plivo Stream] Connected streamId=${state.streamId} callUuid=${state.callUuid}`);
-          if (initialGreeting) {
-            state.transcriptBuffer.push({ speaker: 'AI', text: initialGreeting, at: new Date().toISOString() });
-            synthesizeCallAudioMulaw(initialGreeting, {
-              organizationId: state.organizationId,
-              sessionId: state.sessionId,
-              leadId: state.leadId,
-            })
-              .then((mulaw) => {
-                if (mulaw && ws.readyState === WebSocket.OPEN) {
-                  return streamMulawToPlivo(ws, state, mulaw);
-                }
-              })
-              .catch((err: any) => {
-                logger.warn(`[Plivo Stream] Greeting TTS failed: ${err.message}`);
-              });
-          }
-        } else if (msg.event === 'media' && msg.media?.payload) {
-          const frame = Buffer.from(msg.media.payload, 'base64');
-          if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {
-            state.deepgramWs.send(frame);
-          } else {
-            // Decode mu-law samples to true 16-bit PCM amplitude for accurate VAD
-            let energy = 0;
-            let samples = 0;
-            for (let i = 0; i < frame.length; i += 4) {
-              energy += Math.abs(mulawByteToPcm16(frame[i]!));
-              samples++;
-            }
-            const avgPcmEnergy = energy / Math.max(1, samples);
-            if (avgPcmEnergy > 380) {
-              state.lastVoiceFrameAt = Date.now();
-              if (state.isSpeaking) {
-                sendBargeInClear(ws, state);
-              }
-              state.audioAccumulator.push(frame);
-            } else if (state.audioAccumulator.length > 0 && Date.now() - state.lastVoiceFrameAt < 650) {
-              // Keep short trailing pause frames for clean word endings
-              state.audioAccumulator.push(frame);
-            }
-          }
-        } else if (msg.event === 'stop') {
-          ws.close();
-        }
-      } catch {
-        // Ignore malformed Plivo event
+      if (frameHandler) {
+        frameHandler(raw);
+      } else {
+        pendingFrames.push(raw);
       }
     });
 
-    ws.on('close', async () => {
-      clearInterval(silenceCheckTimer);
-      state.ttsAbortController?.abort();
-      if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {
-        state.deepgramWs.close();
+    (async () => {
+      const callSession = await prisma.voiceCallSession.findUnique({
+        where: { id: sessionId },
+      });
+
+      if (!callSession) {
+        logger.warn(`[Plivo Stream] Unknown callSessionId ${sessionId}; closing WS`);
+        ws.close(1008, 'Unknown call session');
+        return;
       }
 
-      const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
-      const summary =
-        state.transcriptBuffer.length > 0
-          ? state.transcriptBuffer.map((t) => `${t.speaker}: ${t.text}`).join('\n')
-          : 'Voice call session completed.';
+      let threadId: string | null = null;
+      if (callSession.leadId) {
+        const thread = await getOrCreateLeadThread(callSession.leadId, callSession.organizationId, 'VOICE_CALL');
+        threadId = thread.id;
+      }
+
+      const state: ActiveStreamState = {
+        sessionId: callSession.id,
+        streamId: '',
+        callUuid: callSession.callUuid,
+        organizationId: callSession.organizationId,
+        leadId: callSession.leadId,
+        threadId,
+        isSpeaking: false,
+        ttsAbortController: null,
+        transcriptBuffer: [],
+        audioAccumulator: [],
+        lastVoiceFrameAt: Date.now(),
+        deepgramWs: null,
+        startedAt: Date.now(),
+        processingTurn: false,
+        transferred: false,
+      };
 
       await prisma.voiceCallSession.update({
-        where: { id: state.sessionId },
-        data: {
-          status: state.transferred ? 'TRANSFERRED' : 'COMPLETED',
-          durationSeconds,
-          transcript: state.transcriptBuffer as object,
-          summary,
-          endedAt: new Date(),
-        },
+        where: { id: callSession.id },
+        data: { status: 'IN_PROGRESS' },
       }).catch(() => {});
 
-      await walletService.deductVoiceCall(state.organizationId, durationSeconds, {
-        callUuid: state.callUuid,
-      }).catch(() => {});
+      // Open Deepgram Live Streaming STT if DEEPGRAM_API_KEY is available
+      const dgKey = process.env['DEEPGRAM_API_KEY'];
+      if (dgKey) {
+        try {
+          const dgWs = new WebSocket(
+            'wss://api.deepgram.com/v1/listen?encoding=mulaw&sample_rate=8000&channels=1&model=nova-2&interim_results=true&endpointing=350',
+            { headers: { Authorization: `Token ${dgKey}` } } as any,
+          );
+          state.deepgramWs = dgWs;
+          dgWs.on('message', (raw: Buffer) => {
+            try {
+              const evt = JSON.parse(raw.toString('utf8'));
+              const alt = evt?.channel?.alternatives?.[0];
+              const transcript = alt?.transcript?.trim();
+              if (transcript && state.isSpeaking) {
+                sendBargeInClear(ws, state);
+              }
+              if (transcript && evt.is_final) {
+                processBuyerUtterance(ws, state, transcript).catch(() => {});
+              }
+            } catch {
+              // Ignore malformed Deepgram frame
+            }
+          });
+        } catch (err: any) {
+          logger.warn(`[Plivo Stream] Deepgram live WS failed, falling back to turn buffer: ${err.message}`);
+        }
+      }
 
-      await recordPlivoVoiceCost({
-        organizationId: state.organizationId,
-        durationSeconds,
-        callSessionId: state.sessionId,
-        leadId: state.leadId,
-      });
-      if (state.deepgramWs) {
-        await recordSttCost({
+      // Fallback silence timer when Deepgram live WS is not configured
+      const silenceCheckTimer = setInterval(async () => {
+        if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) return;
+        if (state.audioAccumulator.length === 0 || state.processingTurn) return;
+        if (Date.now() - state.lastVoiceFrameAt < 1100) return;
+
+        const mulawBuf = Buffer.concat(state.audioAccumulator.splice(0));
+        if (mulawBuf.length < 2400) return; // Ignore < 300ms noise bursts
+
+        const wavBuf = wrapMulawInWav(mulawBuf);
+        const stt = await transcribeAudioBuffer(wavBuf, 'audio/wav');
+        if (stt.text && stt.provider !== 'fallback') {
+          await processBuyerUtterance(ws, state, stt.text);
+        }
+      }, 350);
+
+      frameHandler = (raw: Buffer | string) => {
+        try {
+          const msg = JSON.parse(raw.toString());
+          if (msg.event === 'start') {
+            state.streamId = msg.start?.streamId || '';
+            logger.info(`[Plivo Stream] Connected streamId=${state.streamId} callUuid=${state.callUuid}`);
+            if (initialGreeting) {
+              state.transcriptBuffer.push({ speaker: 'AI', text: initialGreeting, at: new Date().toISOString() });
+              synthesizeCallAudioMulaw(initialGreeting, {
+                organizationId: state.organizationId,
+                sessionId: state.sessionId,
+                leadId: state.leadId,
+              })
+                .then((mulaw) => {
+                  if (mulaw && ws.readyState === WebSocket.OPEN) {
+                    return streamMulawToPlivo(ws, state, mulaw);
+                  }
+                })
+                .catch((err: any) => {
+                  logger.warn(`[Plivo Stream] Greeting TTS failed: ${err.message}`);
+                });
+            }
+          } else if (msg.event === 'media' && msg.media?.payload) {
+            const frame = Buffer.from(msg.media.payload, 'base64');
+            if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {
+              state.deepgramWs.send(frame);
+            } else {
+              // Decode mu-law samples to true 16-bit PCM amplitude for accurate VAD
+              let energy = 0;
+              let samples = 0;
+              for (let i = 0; i < frame.length; i += 4) {
+                energy += Math.abs(mulawByteToPcm16(frame[i]!));
+                samples++;
+              }
+              const avgPcmEnergy = energy / Math.max(1, samples);
+              if (avgPcmEnergy > 380) {
+                state.lastVoiceFrameAt = Date.now();
+                if (state.isSpeaking) {
+                  sendBargeInClear(ws, state);
+                }
+                state.audioAccumulator.push(frame);
+              } else if (state.audioAccumulator.length > 0 && Date.now() - state.lastVoiceFrameAt < 650) {
+                // Keep short trailing pause frames for clean word endings
+                state.audioAccumulator.push(frame);
+              }
+            }
+          } else if (msg.event === 'stop') {
+            ws.close();
+          }
+        } catch {
+          // Ignore malformed Plivo event
+        }
+      };
+
+      // Replay any buffered frames (such as 'start') that arrived during DB init
+      while (pendingFrames.length > 0) {
+        const next = pendingFrames.shift();
+        if (next !== undefined) frameHandler(next);
+      }
+
+      ws.on('close', async () => {
+        clearInterval(silenceCheckTimer);
+        state.ttsAbortController?.abort();
+        if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {
+          state.deepgramWs.close();
+        }
+
+        const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
+        const summary =
+          state.transcriptBuffer.length > 0
+            ? state.transcriptBuffer.map((t) => `${t.speaker}: ${t.text}`).join('\n')
+            : 'Voice call session completed.';
+
+        await prisma.voiceCallSession.update({
+          where: { id: state.sessionId },
+          data: {
+            status: state.transferred ? 'TRANSFERRED' : 'COMPLETED',
+            durationSeconds,
+            transcript: state.transcriptBuffer as object,
+            summary,
+            endedAt: new Date(),
+          },
+        }).catch(() => {});
+
+        await walletService.deductVoiceCall(state.organizationId, durationSeconds, {
+          callUuid: state.callUuid,
+        }).catch(() => {});
+
+        await recordPlivoVoiceCost({
           organizationId: state.organizationId,
           durationSeconds,
           callSessionId: state.sessionId,
           leadId: state.leadId,
         });
-      }
+        if (state.deepgramWs) {
+          await recordSttCost({
+            organizationId: state.organizationId,
+            durationSeconds,
+            callSessionId: state.sessionId,
+            leadId: state.leadId,
+          });
+        }
+      });
+    })().catch((err: any) => {
+      logger.error(`[Plivo Stream] Connection initialization error: ${err.message}`);
+      try {
+        ws.close(1011, 'Stream init failed');
+      } catch {}
     });
   });
 
