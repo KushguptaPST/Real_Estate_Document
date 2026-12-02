@@ -281,7 +281,6 @@ async function streamMulawToPlivo(ws: WebSocket, state: ActiveStreamState, mulaw
     ws.send(
       JSON.stringify({
         event: 'playAudio',
-        ...(state.streamId ? { streamId: state.streamId } : {}),
         media: {
           contentType: 'audio/x-mulaw',
           sampleRate: 8000,
@@ -518,6 +517,10 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
     (async () => {
       const callSession = await prisma.voiceCallSession.findUnique({
         where: { id: sessionId },
+        include: {
+          organization: { select: { name: true } },
+          lead: { select: { fullName: true } },
+        },
       });
 
       if (!callSession) {
@@ -525,6 +528,15 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
         ws.close(1008, 'Unknown call session');
         return;
       }
+
+      const advisorName = process.env['PLIVO_ADVISOR_NAME'] || 'Rahul';
+      const orgName = callSession.organization?.name || 'Eigen Estate';
+      const leadFirst = callSession.lead?.fullName?.split(' ')[0];
+      const computedGreeting =
+        initialGreeting ||
+        (leadFirst && !callSession.lead?.fullName?.startsWith('Caller ')
+          ? `Hi ${leadFirst}, this is ${advisorName} from ${orgName}. Thanks for calling! Which location and budget are you looking at?`
+          : `Hi, this is ${advisorName} from ${orgName}. Thanks for calling! Which location and budget are you looking at?`);
 
       let threadId: string | null = null;
       if (callSession.leadId) {
@@ -606,9 +618,9 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
           if (msg.event === 'start') {
             state.streamId = msg.start?.streamId || '';
             logger.info(`[Plivo Stream] Connected streamId=${state.streamId} callUuid=${state.callUuid}`);
-            if (initialGreeting) {
-              state.transcriptBuffer.push({ speaker: 'AI', text: initialGreeting, at: new Date().toISOString() });
-              synthesizeCallAudioMulaw(initialGreeting, {
+            if (computedGreeting) {
+              state.transcriptBuffer.push({ speaker: 'AI', text: computedGreeting, at: new Date().toISOString() });
+              synthesizeCallAudioMulaw(computedGreeting, {
                 organizationId: state.organizationId,
                 sessionId: state.sessionId,
                 leadId: state.leadId,

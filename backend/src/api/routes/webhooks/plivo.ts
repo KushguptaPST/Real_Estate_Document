@@ -95,9 +95,8 @@ router.post('/inbound', async (req: Request, res: Response) => {
       ? `Hi ${firstName}, this is ${advisorName} from ${orgName}. Thanks for calling! How can I help with your property search today?`
       : `Hi, this is ${advisorName} from ${orgName}. Thanks for calling! Which location and budget are you looking at?`;
 
-  const wsUrl = `${buildStreamWsUrl(req, session.id)}?greeting=${encodeURIComponent(greeting)}`;
   const xml = plivoService.buildStreamAnswerXml({
-    streamWsUrl: wsUrl,
+    streamWsUrl: buildStreamWsUrl(req, session.id),
   });
 
   logger.info(`[Plivo Inbound] Connected call ${callUuid} -> session ${session.id} (org ${orgId})`);
@@ -180,9 +179,8 @@ router.post('/answer/:sessionId', async (req: Request, res: Response) => {
   const firstName = session.lead?.fullName?.split(' ')[0] || 'there';
   const greeting = `Hi ${firstName}, this is ${advisorName} calling from ${orgName}. Thanks for your property inquiry! Which location and budget are you looking at?`;
 
-  const wsUrl = `${buildStreamWsUrl(req, session.id)}?greeting=${encodeURIComponent(greeting)}`;
   const xml = plivoService.buildStreamAnswerXml({
-    streamWsUrl: wsUrl,
+    streamWsUrl: buildStreamWsUrl(req, session.id),
   });
 
   res.type('application/xml').send(xml);
@@ -267,6 +265,23 @@ router.post('/transfer-fallback/:sessionId', (req: Request, res: Response) => {
     statusCallbackUrl: `${buildPublicHttpBase(req)}/api/webhooks/plivo/hangup/${sessionId}`,
   });
   res.type('application/xml').send(xml);
+});
+
+// ── Diagnostic: latest call session status (no secrets) ──────────────────────
+router.get('/debug-last', async (_req: Request, res: Response) => {
+  const last = await prisma.voiceCallSession.findFirst({
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      direction: true,
+      status: true,
+      durationSeconds: true,
+      summary: true,
+      createdAt: true,
+      endedAt: true,
+    },
+  });
+  res.json(last || { empty: true });
 });
 
 export default router;
