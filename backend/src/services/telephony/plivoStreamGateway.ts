@@ -496,8 +496,11 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
   });
 
   wss.on('connection', async (ws: WebSocket, request: IncomingMessage) => {
-    const urlPath = (request.url || '').split('?')[0] || '';
+    const rawUrl = request.url || '';
+    const [urlPathPart, queryPart] = rawUrl.split('?');
+    const urlPath = urlPathPart || '';
     const sessionId = urlPath.replace('/ws/plivo/', '').trim();
+    const initialGreeting = new URLSearchParams(queryPart || '').get('greeting')?.trim() || '';
 
     const callSession = await prisma.voiceCallSession.findUnique({
       where: { id: sessionId },
@@ -589,6 +592,22 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
         if (msg.event === 'start') {
           state.streamId = msg.start?.streamId || '';
           logger.info(`[Plivo Stream] Connected streamId=${state.streamId} callUuid=${state.callUuid}`);
+          if (initialGreeting) {
+            state.transcriptBuffer.push({ speaker: 'AI', text: initialGreeting, at: new Date().toISOString() });
+            synthesizeCallAudioMulaw(initialGreeting, {
+              organizationId: state.organizationId,
+              sessionId: state.sessionId,
+              leadId: state.leadId,
+            })
+              .then((mulaw) => {
+                if (mulaw && ws.readyState === WebSocket.OPEN) {
+                  return streamMulawToPlivo(ws, state, mulaw);
+                }
+              })
+              .catch((err: any) => {
+                logger.warn(`[Plivo Stream] Greeting TTS failed: ${err.message}`);
+              });
+          }
         } else if (msg.event === 'media' && msg.media?.payload) {
           const frame = Buffer.from(msg.media.payload, 'base64');
           if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {

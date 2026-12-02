@@ -95,9 +95,9 @@ router.post('/inbound', async (req: Request, res: Response) => {
       ? `Hi ${firstName}, this is ${advisorName} from ${orgName}. Thanks for calling! How can I help with your property search today?`
       : `Hi, this is ${advisorName} from ${orgName}. Thanks for calling! Which location and budget are you looking at?`;
 
+  const wsUrl = `${buildStreamWsUrl(req, session.id)}?greeting=${encodeURIComponent(greeting)}`;
   const xml = plivoService.buildStreamAnswerXml({
-    streamWsUrl: buildStreamWsUrl(req, session.id),
-    greetingText: greeting,
+    streamWsUrl: wsUrl,
   });
 
   logger.info(`[Plivo Inbound] Connected call ${callUuid} -> session ${session.id} (org ${orgId})`);
@@ -180,9 +180,9 @@ router.post('/answer/:sessionId', async (req: Request, res: Response) => {
   const firstName = session.lead?.fullName?.split(' ')[0] || 'there';
   const greeting = `Hi ${firstName}, this is ${advisorName} calling from ${orgName}. Thanks for your property inquiry! Which location and budget are you looking at?`;
 
+  const wsUrl = `${buildStreamWsUrl(req, session.id)}?greeting=${encodeURIComponent(greeting)}`;
   const xml = plivoService.buildStreamAnswerXml({
-    streamWsUrl: buildStreamWsUrl(req, session.id),
-    greetingText: greeting,
+    streamWsUrl: wsUrl,
   });
 
   res.type('application/xml').send(xml);
