@@ -108,9 +108,10 @@ async function synthesizeCallAudioMulaw(
               text,
               model_id: process.env['ELEVENLABS_CALL_MODEL'] || 'eleven_flash_v2_5',
               voice_settings: {
-                stability: 0.48,
+                stability: 0.45,
                 similarity_boost: 0.8,
-                style: 0.2,
+                style: 0.25,
+                speed: 1.08,
                 use_speaker_boost: true,
               },
             }),
@@ -287,7 +288,7 @@ async function streamMulawToPlivo(ws: WebSocket, state: ActiveStreamState, mulaw
         },
       }),
     );
-    await new Promise((r) => setTimeout(r, 180));
+    await new Promise((r) => setTimeout(r, 120));
   }
 
   state.isSpeaking = false;

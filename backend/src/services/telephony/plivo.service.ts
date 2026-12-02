@@ -173,7 +173,7 @@ export class PlivoService {
     statusCallbackUrl?: string;
   }): string {
     const speakTag = params.greetingText
-      ? `  <Speak voice="Polly.Aditi">${escapeXml(params.greetingText)}</Speak>\n`
+      ? `  <Speak voice="Polly.Kajal-Neural">${escapeXml(params.greetingText)}</Speak>\n`
       : '';
     const cbAttr = params.statusCallbackUrl ? ` statusCallbackUrl="${escapeXml(params.statusCallbackUrl)}"` : '';
     return `<?xml version="1.0" encoding="UTF-8"?>
