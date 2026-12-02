@@ -1,33 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Check,
-  ShieldCheck,
-  Zap,
-  Calculator,
-  Users,
-  CreditCard,
-  ExternalLink,
-  CheckCircle2,
-  Loader2,
-  Wallet,
-  PhoneCall,
-  MessageSquare,
-  RefreshCw,
-  ArrowDownLeft,
-  Clock,
-  Phone,
-  HelpCircle,
-  ChevronDown,
-  Building2,
   ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CreditCard,
+  Loader2,
+  MessageSquare,
+  Phone,
+  PhoneCall,
+  ShieldCheck,
+  Wallet,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { PublicHeader } from '@/components/landing/PublicHeader';
+import { Footer } from '@/components/landing/Footer';
 import {
   billingApi,
   walletApi,
@@ -36,19 +27,88 @@ import {
 } from '@/services/api';
 import { openRazorpayCheckout } from '@/utils/razorpay';
 
+const PRICING_FAQS = [
+  {
+    q: 'How does phone & voice calling billing work?',
+    a: 'Every plan includes pre-loaded calling credits (₹6,000 / ₹19,200 / ₹48,000), billed at ₹15 per connected minute in fair 30-second pulses. Unanswered calls cost ₹0, and you can top up your wallet anytime in INR via Razorpay.',
+  },
+  {
+    q: 'Which messaging channels are included?',
+    a: 'Every plan supports your AI phone line, WhatsApp Business, Telegram, and Website Chat. Website Chat and Telegram incur zero extra channel fees.',
+  },
+  {
+    q: 'Can my team step in and reply to buyers directly?',
+    a: 'Yes. You can switch any chat to manual reply with one click, and if an advisor replies to a buyer on WhatsApp from their phone, the assistant pauses automatically.',
+  },
+  {
+    q: 'How does contract & closing date tracking work?',
+    a: 'Upload your signed purchase agreement PDF. Eigen Estate finds every inspection, bank loan, RERA, and registration deadline, accounts for weekends and holidays, and links each date to its exact page and line.',
+  },
+  {
+    q: 'Can I import my existing buyer leads?',
+    a: 'Yes. You can upload leads via CSV directly from your dashboard or connect your website forms and property portals.',
+  },
+];
+
+const COMPARISON_ROWS = [
+  {
+    feature: 'AI phone calling minutes included',
+    solo: '500 mins / mo',
+    team: '1,600 mins / mo',
+    enterprise: '4,000 mins / mo',
+  },
+  {
+    feature: 'WhatsApp, Website Chat & Telegram',
+    solo: true,
+    team: true,
+    enterprise: true,
+  },
+  {
+    feature: 'PDF brochure sharing & site visit booking',
+    solo: true,
+    team: true,
+    enterprise: true,
+  },
+  {
+    feature: 'Signed PDF contract & deadline tracking',
+    solo: 'Up to 50 deals',
+    team: 'Unlimited deals',
+    enterprise: 'Unlimited deals',
+  },
+  {
+    feature: 'Team member seats',
+    solo: '1 seat',
+    team: 'Up to 10 seats',
+    enterprise: 'Up to 100 seats',
+  },
+  {
+    feature: 'Bulk calling campaigns & CSV lead import',
+    solo: true,
+    team: true,
+    enterprise: true,
+  },
+  {
+    feature: 'Live call transfer to human advisor',
+    solo: false,
+    team: true,
+    enterprise: true,
+  },
+  {
+    feature: 'Complete deal audit trail & API access',
+    solo: true,
+    team: true,
+    enterprise: true,
+  },
+];
+
 export function PricingPage() {
   const [searchParams] = useSearchParams();
   const { user, refreshUser } = useAuth();
   const { toast } = useToast();
 
   const [isAnnual, setIsAnnual] = useState(true);
-  const [seats, setSeats] = useState(5);
-  const [monthlyLeads, setMonthlyLeads] = useState(60);
-  const [avgCommission, setAvgCommission] = useState(9000);
-
   const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(null);
   const [loadingCheckout, setLoadingCheckout] = useState<string | null>(null);
-  const [openingPortal, setOpeningPortal] = useState(false);
 
   // Metered Wallet State
   const [wallet, setWallet] = useState<WalletStateResponse | null>(null);
@@ -56,8 +116,7 @@ export function PricingPage() {
   const [updatingAutoRecharge, setUpdatingAutoRecharge] = useState(false);
   const [simulatingDebit, setSimulatingDebit] = useState(false);
 
-  // FAQ Accordion Open State
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const checkoutSuccess = searchParams.get('checkout') === 'success';
   const walletSuccess = searchParams.get('wallet') === 'success';
@@ -73,7 +132,8 @@ export function PricingPage() {
 
   useEffect(() => {
     if (user?.organizationId) {
-      billingApi.getSubscription()
+      billingApi
+        .getSubscription()
         .then(setSubscription)
         .catch((err) => console.warn('Failed to load subscription status:', err));
       loadWallet();
@@ -96,7 +156,9 @@ export function PricingPage() {
       await loadWallet();
       toast.success(
         'Wallet Credited via Razorpay',
-        `Added ₹${amountInr.toLocaleString('en-IN')}. New balance: ₹${(verified.newBalance ?? amountInr).toLocaleString('en-IN')}.`
+        `Added ₹${amountInr.toLocaleString('en-IN')}. New balance: ₹${(
+          verified.newBalance ?? amountInr
+        ).toLocaleString('en-IN')}.`,
       );
     } catch (err: any) {
       toast.error('Deposit Failed', err.message || 'Could not process deposit');
@@ -115,8 +177,8 @@ export function PricingPage() {
       toast.success(
         'Auto-Recharge Updated',
         nextEnabled
-          ? `Auto-recharge enabled. Balance will top up by $${wallet.autoRecharge.rechargeAmount} if it falls below $${wallet.autoRecharge.threshold}.`
-          : 'Auto-recharge disabled. Telephony calls will pause if balance reaches $0.'
+          ? `Auto-recharge enabled. Balance will top up by ₹${wallet.autoRecharge.rechargeAmount.toLocaleString('en-IN')} if it falls below ₹${wallet.autoRecharge.threshold.toLocaleString('en-IN')}.`
+          : 'Auto-recharge disabled.',
       );
     } catch (err: any) {
       toast.error('Update Failed', err.message);
@@ -135,8 +197,8 @@ export function PricingPage() {
       });
       await loadWallet();
       toast.success(
-        type === 'VOICE_CALL' ? 'Call Minutes Billed (-$0.54)' : 'WhatsApp Lead Billed (-$0.06)',
-        `Deducted ${type === 'VOICE_CALL' ? '3 mins ($0.54)' : '$0.06'}. New balance: $${res.currentBalance.toFixed(2)}`
+        type === 'VOICE_CALL' ? 'Call Minutes Billed' : 'WhatsApp Lead Billed',
+        `New balance: ₹${res.currentBalance.toLocaleString('en-IN')}`,
       );
     } catch (err: any) {
       toast.error('Simulation Failed', err.message);
@@ -176,99 +238,59 @@ export function PricingPage() {
     }
   };
 
-  const handleOpenPortal = async () => {
-    setOpeningPortal(true);
-    try {
-      const res = await billingApi.createPortalSession(window.location.href);
-      if (res.url) {
-        window.location.href = res.url;
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Could not open billing portal';
-      toast.error('Portal Error', msg);
-    } finally {
-      setOpeningPortal(false);
-    }
-  };
-
-  const calculateTeamPrice = () => {
-    const base = isAnnual ? 119 : 149;
-    return seats * base;
-  };
-
-  // Speed-to-Lead Math (HBR Benchmark: Response under 60 seconds increases conversion by up to 391%)
-  const extraDealsPerYear = Math.round((monthlyLeads * (0.65 - 0.22) * 0.04) * 12 * 10) / 10;
-  const extraGciPerYear = Math.round(extraDealsPerYear * avgCommission);
-
-  const faqs = [
-    {
-      q: 'How does the AI voice calling billing work?',
-      a: 'Each plan includes pre-loaded wallet credits (₹6,000 / ₹19,200 / ₹48,000) billed at ₹15/connected minute in fair 30-second pulses (₹7.50 per 30s), with ₹0 charged on unanswered dials. Top up anytime in INR via Razorpay.',
-    },
-    {
-      q: 'What channels are included in every plan?',
-      a: 'Every plan supports our Plivo AI Calling Line, ElevenLabs Flash v2.5 voice, WhatsApp Business Cloud API (including Coexistence auto-pause), Telegram Bot API, and Embeddable Website Chat Widget. Website Widget and Telegram chats incur zero extra channel charges.',
-    },
-    {
-      q: 'Can human advisors take over an AI conversation or call?',
-      a: 'Yes. Live Warm Call Transfer bridges connected buyers directly to your senior advisor mobile with a 5-second AI whisper summary, and WhatsApp Coexistence automatically switches threads to HUMAN_TAKEOVER whenever your team replies from mobile.',
-    },
-    {
-      q: 'How does Deal & Contingency Document Intelligence work?',
-      a: 'Upload executed PDF contracts to extract clauses, verify page/line citations, calculate statutory deadlines, send email reminders, and log immutable actions inside your tenant Audit Trail.',
-    },
-    {
-      q: 'Can I bring leads from CSVs or our existing CRM?',
-      a: 'Yes. Upload leads in bulk via CSV directly from the Leads dashboard, create Plivo batch calling campaigns, or connect external systems using Tenant API Keys and HMAC-SHA256 signed JSON webhooks (/api/inbound/email).',
-    },
-  ];
-
   return (
-    <div className="min-h-screen bg-[#FDFCFB] text-[#0A0A0A] pb-28 selection:bg-emerald-100 selection:text-emerald-900">
-      {/* ── Minimalist Top Navigation ── */}
+    <div className="min-h-screen bg-white text-[#111827] font-sans antialiased selection:bg-emerald-100 selection:text-emerald-950">
       <PublicHeader />
 
-      {/* ── Hero Header ── */}
-      <section className="relative overflow-hidden pt-28 pb-14 text-center">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] mb-5">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Deterministic Escrow Surveillance &bull; Carrier-Direct Telephony</span>
+      {/* ── Hero Header with Atmospheric Halo ── */}
+      <section className="relative pt-36 sm:pt-44 pb-14 px-5 sm:px-8 overflow-hidden text-center">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[480px]"
+          style={{
+            background:
+              'radial-gradient(48% 55% at 30% 18%, rgba(245, 194, 138, 0.22) 0%, transparent 72%), radial-gradient(48% 55% at 70% 22%, rgba(110, 231, 183, 0.2) 0%, transparent 72%)',
+          }}
+        />
+
+        <div className="relative z-10 max-w-3xl mx-auto space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white/90 px-4 py-1.5 text-[13px] font-medium text-zinc-600 shadow-2xs">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
+            <span>14-day free trial · Simple billing in INR</span>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[#0A0A0A] max-w-3xl mx-auto leading-[1.08]">
-            Invest in closed transactions. <br />
-            <span className="text-[#047857]">Eliminate contract risk.</span>
+          <h1 className="font-serif font-normal text-4xl sm:text-6xl tracking-[-0.025em] text-[#111827] leading-[1.08]">
+            Simple, transparent pricing
           </h1>
 
-          <p className="mt-5 text-base sm:text-lg text-[#4B5563] max-w-2xl mx-auto leading-relaxed font-normal">
-            High-volume ElevenLabs + Plivo AI cold calling, WhatsApp speed-to-lead, and deal document intelligence—billed transparently in INR via Razorpay.
+          <p className="text-base sm:text-[19px] text-zinc-600 max-w-[50ch] mx-auto leading-[1.6]">
+            Choose the plan that fits your team. Every plan includes AI phone calling, WhatsApp &amp; website chat, site visit booking, and contract deadline tracking.
           </p>
 
           {/* Billing Cycle Toggle */}
-          <div className="mt-8 inline-flex items-center gap-3 p-1 rounded-full bg-white border border-[#E5E7EB] shadow-xs">
+          <div className="pt-2 inline-flex items-center p-1 rounded-full bg-zinc-100 border border-zinc-200">
             <button
               type="button"
               onClick={() => setIsAnnual(false)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              className={`px-5 py-2 rounded-full text-sm font-medium transition-all cursor-pointer ${
                 !isAnnual
-                  ? 'bg-[#0A0A0A] text-white shadow-xs'
-                  : 'text-[#6B7280] hover:text-[#0A0A0A]'
+                  ? 'bg-[#111827] text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-[#111827]'
               }`}
             >
-              Monthly Billing
+              Monthly
             </button>
             <button
               type="button"
               onClick={() => setIsAnnual(true)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-5 py-2 rounded-full text-sm font-medium transition-all flex items-center gap-2 cursor-pointer ${
                 isAnnual
-                  ? 'bg-[#0A0A0A] text-white shadow-xs'
-                  : 'text-[#6B7280] hover:text-[#0A0A0A]'
+                  ? 'bg-[#111827] text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-[#111827]'
               }`}
             >
-              <span>Annual Billing</span>
-              <span className="bg-[#ECFDF5] text-[#047857] text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#A7F3D0]">
+              <span>Annual</span>
+              <span className="bg-emerald-500/20 text-emerald-300 text-xs font-semibold px-2 py-0.5 rounded-full">
                 Save 20%
               </span>
             </button>
@@ -276,139 +298,127 @@ export function PricingPage() {
         </div>
       </section>
 
-      {/* ── Success Celebration Banners ── */}
+      {/* ── Success Banners ── */}
       {checkoutSuccess && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-8">
-          <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-3 text-[#065F46] text-xs">
+        <section className="mx-auto max-w-6xl px-5 sm:px-8 mb-8">
+          <div className="p-4 rounded-2xl bg-[#F3FAF6] border border-emerald-200 flex items-center gap-3 text-[#065F46] text-sm">
             <CheckCircle2 className="h-5 w-5 text-[#047857] shrink-0" />
-            <div className="flex-1">
-              <span className="font-bold text-sm block">Subscription Successfully Activated!</span>
-              <span>Your workspace has been upgraded with full contingency surveillance, automated risk alerts, and priority outbox capacity.</span>
+            <div>
+              <span className="font-semibold block">Subscription Activated</span>
+              <span className="text-zinc-700">
+                Your workspace is now upgraded with full calling, WhatsApp, and deadline tracking.
+              </span>
             </div>
           </div>
         </section>
       )}
 
       {walletSuccess && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-8">
-          <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center gap-3 text-[#065F46] text-xs">
+        <section className="mx-auto max-w-6xl px-5 sm:px-8 mb-8">
+          <div className="p-4 rounded-2xl bg-[#F3FAF6] border border-emerald-200 flex items-center gap-3 text-[#065F46] text-sm">
             <CheckCircle2 className="h-5 w-5 text-[#047857] shrink-0" />
-            <div className="flex-1">
-              <span className="font-bold text-sm block">Wallet Credits Successfully Deposited!</span>
-              <span>Your pre-paid balance has been updated. Outbound duplex calling and WhatsApp speed-to-lead are fully powered.</span>
+            <div>
+              <span className="font-semibold block">Wallet Credits Added</span>
+              <span className="text-zinc-700">Your pre-paid calling &amp; WhatsApp balance is updated.</span>
             </div>
           </div>
         </section>
       )}
 
-      {/* ── Active Subscription Redirect Strip (Signed-In User) ── */}
+      {/* ── Active Subscription Strip (Signed-In User) ── */}
       {user && subscription && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-10">
-          <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <section className="mx-auto max-w-6xl px-5 sm:px-8 mb-10">
+          <div className="bg-[#FAF9F5] rounded-2xl p-5 border border-zinc-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="h-10 w-10 rounded-xl bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] flex items-center justify-center font-bold shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-emerald-50 text-[#047857] border border-emerald-200 flex items-center justify-center shrink-0">
                 <CreditCard className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-[#0A0A0A]">{subscription.organizationName}</span>
-                  <Badge variant="neutral" className="bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] text-[10px] px-2 py-0.5 font-bold">
-                    {subscription.tier} TIER ({subscription.status})
+                  <span className="text-base font-semibold text-[#111827]">
+                    {subscription.organizationName}
+                  </span>
+                  <Badge
+                    variant="neutral"
+                    className="bg-emerald-50 text-[#047857] border border-emerald-200 text-xs px-2.5 py-0.5 font-semibold"
+                  >
+                    {subscription.tier} ({subscription.status})
                   </Badge>
                 </div>
-                <p className="text-xs text-[#6B7280] mt-0.5">
-                  Manage plan upgrades, team quotas, wallet top-ups, and invoices inside your workspace console.
+                <p className="text-sm text-zinc-600 mt-0.5">
+                  Manage your plan, team seats, and invoices inside your workspace.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-              <Button
-                asChild
-                size="sm"
-                className="rounded-full text-xs font-semibold bg-[#0A0A0A] hover:bg-[#1F2937] text-white px-4"
-              >
-                <Link to="/billing">
-                  Open Workspace Billing <ArrowRight className="ml-1.5 h-3.5 w-3.5 inline" />
-                </Link>
-              </Button>
-            </div>
+            <Link
+              to="/billing"
+              className="inline-flex items-center gap-2 rounded-full bg-[#111827] text-white text-sm font-medium px-5 py-2.5 hover:bg-zinc-800 transition-colors shrink-0"
+            >
+              <span>Open Workspace Billing</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
         </section>
       )}
 
-      {/* ── Pricing Cards Grid ── */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
-          
-          {/* Card 1: Solo Producer */}
-          <Card className={`bg-white relative flex flex-col p-8 rounded-3xl border transition-all ${
-            subscription?.tier === 'SOLO'
-              ? 'border-2 border-[#0A0A0A] shadow-md'
-              : 'border-[#E5E7EB] shadow-xs hover:border-[#CBD5E1] hover:shadow-md'
-          }`}>
-            {subscription?.tier === 'SOLO' && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-[#0A0A0A] text-white px-3 py-0.5 font-bold text-[10px] rounded-full">
-                  Current Active Plan
-                </Badge>
-              </div>
-            )}
-            <div className="mb-6">
+      {/* ── 3 Plan Cards ── */}
+      <section className="mx-auto max-w-6xl px-5 sm:px-8 pb-20">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 items-stretch">
+          {/* Plan 1: Solo */}
+          <div
+            className={`rounded-3xl bg-white p-8 border flex flex-col justify-between transition-shadow ${
+              subscription?.tier === 'SOLO'
+                ? 'border-2 border-[#111827] shadow-md'
+                : 'border-zinc-200 shadow-[0_12px_36px_rgba(17,24,39,0.04)]'
+            }`}
+          >
+            <div>
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-[#0A0A0A]">Solo Channel Partner</h3>
-                <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider">~40–50 Dials / Day</span>
+                <h2 className="font-serif font-normal text-2xl text-[#111827]">
+                  Solo Channel Partner
+                </h2>
+                <span className="text-xs font-medium text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-full">
+                  1 Seat
+                </span>
               </div>
-              <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed">
-                Autonomous ElevenLabs calling + WhatsApp qualification for solo advisors &amp; CPs.
+              <p className="text-sm text-zinc-600 mt-2 leading-relaxed">
+                For individual advisors and channel partners managing active buyers.
               </p>
-              <div className="mt-5 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#0A0A0A] font-mono tracking-tight">
+
+              <div className="mt-6 flex items-baseline gap-1.5">
+                <span className="text-4xl font-semibold text-[#111827] tracking-tight">
                   ₹{isAnnual ? '5,999' : '7,499'}
                 </span>
-                <span className="text-xs font-medium text-[#6B7280]">/ month</span>
+                <span className="text-sm text-zinc-500">/ month</span>
               </div>
-              <p className="text-[11px] text-[#9CA3AF] mt-1 font-mono">
-                {isAnnual ? '₹71,988 billed annually (+ 18% GST)' : 'Billed monthly (+ 18% GST)'}
+              <p className="text-xs text-zinc-400 mt-1">
+                {isAnnual ? '₹71,988 billed annually (+18% GST)' : 'Billed monthly (+18% GST)'}
               </p>
-            </div>
 
-            <div className="border-t border-[#F3F4F6] pt-6 mb-8 flex-1">
-              <span className="text-[11px] font-bold text-[#0A0A0A] uppercase tracking-wider block mb-3">Included Capabilities:</span>
-              <ul className="space-y-3 text-xs text-[#4B5563]">
-                <li className="flex items-start gap-2.5 font-medium text-[#0A0A0A]">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span><strong>500 AI Calling Minutes</strong> (~1,000–1,250 cold dials/mo)</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>₹0 on unanswered calls &bull; 30s pulse billing (₹15/min)</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Unlimited Website Chat Widget &amp; Telegram Bot</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>WhatsApp Speed-to-Lead, PDF Brochure &amp; Maps Pin Dispatch</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Up to 50 Active Deals &amp; PDF Deadline Extraction</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Google-Verified Login &amp; Site Visit Scheduler</span>
-                </li>
+              <ul className="mt-7 pt-6 border-t border-zinc-100 space-y-3.5 text-[14.5px] text-zinc-700">
+                {[
+                  '500 AI phone calling minutes / month',
+                  '₹0 charged on unanswered calls',
+                  'WhatsApp, Website Chat & Telegram replies',
+                  'PDF brochure sharing & site visit booking',
+                  'Up to 50 active deals & contract date reminders',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="h-4 w-4 text-[#047857] shrink-0 mt-1" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 
-            <Button
+            <button
+              type="button"
               onClick={() => handleCheckout('SOLO')}
               disabled={loadingCheckout === 'SOLO' || subscription?.tier === 'SOLO'}
-              className={`w-full rounded-full font-semibold py-2.5 text-xs h-10 transition-all ${
+              className={`mt-8 w-full h-11 rounded-full text-sm font-medium transition-colors flex items-center justify-center cursor-pointer ${
                 subscription?.tier === 'SOLO'
-                  ? 'bg-[#F3F4F6] text-[#6B7280] cursor-default'
-                  : 'bg-[#0A0A0A] hover:bg-[#1F2937] text-white shadow-xs'
+                  ? 'bg-zinc-100 text-zinc-500 cursor-default'
+                  : 'bg-[#111827] text-white hover:bg-zinc-800'
               }`}
             >
               {loadingCheckout === 'SOLO' ? (
@@ -417,87 +427,75 @@ export function PricingPage() {
                   Connecting...
                 </>
               ) : subscription?.tier === 'SOLO' ? (
-                'Current Active Plan'
+                'Current Plan'
               ) : user ? (
-                'Switch to Solo Producer'
+                'Switch to Solo'
               ) : (
-                'Get Started with Solo'
+                'Start 14-day free trial'
               )}
-            </Button>
-          </Card>
+            </button>
+          </div>
 
-          {/* Card 2: Brokerage Team (Featured) */}
-          <Card className={`bg-white relative flex flex-col p-8 rounded-3xl border-2 transition-all shadow-lg scale-[1.02] ${
-            subscription?.tier === 'TEAM'
-              ? 'border-[#047857] ring-4 ring-[#ECFDF5]'
-              : 'border-[#0A0A0A] ring-4 ring-[#F3F4F6]'
-          }`}>
+          {/* Plan 2: Brokerage Team (Most Popular) */}
+          <div
+            className={`relative rounded-3xl bg-[#FAF9F5] p-8 border-2 flex flex-col justify-between shadow-[0_20px_50px_rgba(17,24,39,0.08)] ${
+              subscription?.tier === 'TEAM' ? 'border-[#047857]' : 'border-[#111827]'
+            }`}
+          >
             <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-              <Badge className="bg-[#047857] text-white px-3.5 py-1 font-semibold text-[11px] shadow-xs border-0 rounded-full">
-                <span>Most Popular for Teams</span>
-              </Badge>
+              <span className="inline-block bg-[#047857] text-white text-xs font-semibold px-3.5 py-1 rounded-full shadow-xs">
+                Most Popular for Teams
+              </span>
             </div>
 
-            <div className="mb-6 mt-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold text-[#0A0A0A]">Brokerage Team</h3>
-                <span className="text-[11px] font-semibold text-[#047857] uppercase tracking-wider">Replaces 2 Callers</span>
+            <div>
+              <div className="flex items-center justify-between mt-1">
+                <h2 className="font-serif font-normal text-2xl text-[#111827]">
+                  Brokerage Team
+                </h2>
+                <span className="text-xs font-semibold text-[#047857] bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                  Up to 10 Seats
+                </span>
               </div>
-              <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed">
-                Full-stack ElevenLabs + Plivo cold-calling engine + WhatsApp Coexistence for brokerages.
+              <p className="text-sm text-zinc-600 mt-2 leading-relaxed">
+                Complete phone, WhatsApp, and closing tracker for growing sales teams.
               </p>
-              <div className="mt-5 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#0A0A0A] font-mono tracking-tight">
+
+              <div className="mt-6 flex items-baseline gap-1.5">
+                <span className="text-4xl font-semibold text-[#111827] tracking-tight">
                   ₹{isAnnual ? '17,599' : '21,999'}
                 </span>
-                <span className="text-xs font-medium text-[#6B7280]">/ month</span>
+                <span className="text-sm text-zinc-500">/ month</span>
               </div>
-              <p className="text-[11px] text-[#9CA3AF] mt-1 font-mono">
-                {isAnnual ? '₹2,11,188 billed annually (+ 18% GST)' : 'Billed monthly per team (+ 18% GST)'}
+              <p className="text-xs text-zinc-500 mt-1">
+                {isAnnual ? '₹2,11,188 billed annually (+18% GST)' : 'Billed monthly (+18% GST)'}
               </p>
-            </div>
 
-            <div className="border-t border-[#F3F4F6] pt-6 mb-8 flex-1">
-              <span className="text-[11px] font-bold text-[#0A0A0A] uppercase tracking-wider block mb-3">Everything in Solo, plus:</span>
-              <ul className="space-y-3 text-xs text-[#4B5563]">
-                <li className="flex items-start gap-2.5 font-medium text-[#0A0A0A]">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span><strong>1,600 AI Calling Minutes</strong> (~3,200–4,000 cold dials/mo)</span>
-                </li>
-                <li className="flex items-start gap-2.5 font-medium text-[#0A0A0A]">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span><strong>Unlimited active deals</strong> &amp; contingency tracking</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Up to <strong>10 licensed team seats</strong> via Google-verified invites</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>WhatsApp Coexistence (Auto-pauses AI on mobile reply)</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Plivo batch calling campaigns &amp; CSV bulk lead import</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Live Warm Call Transfer with 5s AI advisor whisper</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Tenant Audit Trail, Analytics &amp; Lead Task pipelines</span>
-                </li>
+              <ul className="mt-7 pt-6 border-t border-zinc-200/80 space-y-3.5 text-[14.5px] text-zinc-800">
+                {[
+                  '1,600 AI phone calling minutes / month',
+                  'Unlimited active deals & contract reminders',
+                  'Up to 10 team seats with role permissions',
+                  'Auto-pauses AI when an advisor replies on mobile',
+                  'Bulk calling campaigns & CSV lead import',
+                  'Live call transfer to senior advisors',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="h-4 w-4 text-[#047857] shrink-0 mt-1" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 
-            <Button
+            <button
+              type="button"
               onClick={() => handleCheckout('TEAM')}
               disabled={loadingCheckout === 'TEAM' || subscription?.tier === 'TEAM'}
-              className={`w-full rounded-full font-semibold py-2.5 text-xs h-10 transition-all shadow-xs ${
+              className={`mt-8 w-full h-11 rounded-full text-sm font-medium transition-colors flex items-center justify-center cursor-pointer ${
                 subscription?.tier === 'TEAM'
-                  ? 'bg-[#047857] hover:bg-[#047857] text-white cursor-default'
-                  : 'bg-[#047857] hover:bg-[#065F46] text-white'
+                  ? 'bg-emerald-700 text-white cursor-default'
+                  : 'bg-[#047857] text-white hover:bg-[#065F46]'
               }`}
             >
               {loadingCheckout === 'TEAM' ? (
@@ -506,82 +504,74 @@ export function PricingPage() {
                   Connecting...
                 </>
               ) : subscription?.tier === 'TEAM' ? (
-                'Current Active Plan'
+                'Current Plan'
               ) : user ? (
-                'Upgrade to Brokerage Team'
+                'Upgrade to Team'
               ) : (
-                'Get Started with Team'
+                'Start 14-day free trial'
               )}
-            </Button>
-          </Card>
+            </button>
+          </div>
 
-          {/* Card 3: Enterprise Platform */}
-          <Card className={`bg-white relative flex flex-col p-8 rounded-3xl border transition-all ${
-            subscription?.tier === 'ENTERPRISE'
-              ? 'border-2 border-[#0A0A0A] shadow-md'
-              : 'border-[#E5E7EB] shadow-xs hover:border-[#CBD5E1] hover:shadow-md'
-          }`}>
-            {subscription?.tier === 'ENTERPRISE' && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-[#0A0A0A] text-white px-3 py-0.5 font-bold text-[10px] rounded-full">
-                  Current Active Plan
-                </Badge>
-              </div>
-            )}
-            <div className="mb-6">
+          {/* Plan 3: Enterprise */}
+          <div
+            className={`rounded-3xl bg-white p-8 border flex flex-col justify-between transition-shadow ${
+              subscription?.tier === 'ENTERPRISE'
+                ? 'border-2 border-[#111827] shadow-md'
+                : 'border-zinc-200 shadow-[0_12px_36px_rgba(17,24,39,0.04)]'
+            }`}
+          >
+            <div>
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-[#0A0A0A]">Enterprise Platform</h3>
-                <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider">Brokerage Franchises</span>
+                <h2 className="font-serif font-normal text-2xl text-[#111827]">
+                  Enterprise Platform
+                </h2>
+                <span className="text-xs font-medium text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-full">
+                  Up to 100 Seats
+                </span>
               </div>
-              <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed">
-                Custom infrastructure, multi-office routing, and legal indemnification.
+              <p className="text-sm text-zinc-600 mt-2 leading-relaxed">
+                For real estate developers, mandate centers, and multi-office brokerages.
               </p>
-              <div className="mt-5 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#0A0A0A] font-mono tracking-tight">
+
+              <div className="mt-6 flex items-baseline gap-1.5">
+                <span className="text-4xl font-semibold text-[#111827] tracking-tight">
                   ₹{isAnnual ? '43,999' : '54,999'}
                 </span>
-                <span className="text-xs font-medium text-[#6B7280]">/ month</span>
+                <span className="text-sm text-zinc-500">/ month</span>
               </div>
-              <p className="text-[11px] text-[#9CA3AF] mt-1 font-mono">
-                {isAnnual ? '₹5,27,988 billed annually (+ 18% GST)' : 'Includes 4,000 AI mins (~9,000 dials/mo)'}
+              <p className="text-xs text-zinc-400 mt-1">
+                {isAnnual
+                  ? '₹5,27,988 billed annually (+18% GST)'
+                  : 'Includes 4,000 calling mins (+18% GST)'}
               </p>
-            </div>
 
-            <div className="border-t border-[#F3F4F6] pt-6 mb-8 flex-1">
-              <span className="text-[11px] font-bold text-[#0A0A0A] uppercase tracking-wider block mb-3">Builder &amp; Scale Capabilities:</span>
-              <ul className="space-y-3 text-xs text-[#4B5563]">
-                <li className="flex items-start gap-2.5 font-medium text-[#0A0A0A]">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span><strong>4,000 AI Calling Minutes</strong> (~8,000–10,000 cold dials/mo)</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Up to <strong>100 team seats</strong> with Owner &amp; Agent RBAC roles</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Isolated Plivo subaccount &amp; India KYC DID provisioning</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Multi-project RERA inventory &amp; hybrid pgvector search</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Tenant API Keys &amp; HMAC-SHA256 inbound lead webhooks</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="h-4 w-4 text-[#047857] shrink-0 mt-0.5" />
-                  <span>Full Audit Log, Batch Dialing Campaigns &amp; Deal Copilot</span>
-                </li>
+              <ul className="mt-7 pt-6 border-t border-zinc-100 space-y-3.5 text-[14.5px] text-zinc-700">
+                {[
+                  '4,000 AI phone calling minutes / month',
+                  'Up to 100 team seats with office routing',
+                  'Multi-project RERA inventory & brochure search',
+                  'Dedicated calling line & KYC setup',
+                  'API keys & custom CRM webhooks',
+                  'Priority support & full audit trail',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="h-4 w-4 text-[#047857] shrink-0 mt-1" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 
-            <Button
+            <button
+              type="button"
               onClick={() => handleCheckout('ENTERPRISE')}
               disabled={loadingCheckout === 'ENTERPRISE' || subscription?.tier === 'ENTERPRISE'}
-              variant="outline"
-              className="w-full rounded-full border-[#E5E7EB] hover:bg-[#F8F9FA] text-[#0A0A0A] font-semibold py-2.5 text-xs h-10 transition-all"
+              className={`mt-8 w-full h-11 rounded-full text-sm font-medium transition-colors flex items-center justify-center cursor-pointer ${
+                subscription?.tier === 'ENTERPRISE'
+                  ? 'bg-zinc-100 text-zinc-500 cursor-default'
+                  : 'border border-zinc-300 bg-white text-[#111827] hover:bg-zinc-50'
+              }`}
             >
               {loadingCheckout === 'ENTERPRISE' ? (
                 <>
@@ -589,88 +579,76 @@ export function PricingPage() {
                   Connecting...
                 </>
               ) : subscription?.tier === 'ENTERPRISE' ? (
-                'Current Active Plan'
+                'Current Plan'
               ) : user ? (
-                'Upgrade to Builder Center'
+                'Upgrade to Enterprise'
               ) : (
-                'Get Started with Builder'
+                'Start 14-day free trial'
               )}
-            </Button>
-          </Card>
-
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* ── Feature 12: Pre-Paid Metered Telephony & Voice Wallet ── */}
+      {/* ── Signed-In Pre-Paid Calling & WhatsApp Wallet ── */}
       {user && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-20">
-          <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 shadow-xs">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#F3F4F6]">
+        <section className="mx-auto max-w-6xl px-5 sm:px-8 pb-20">
+          <div className="rounded-3xl border border-zinc-200 bg-[#FAF9F5] p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-zinc-200">
               <div className="flex items-center gap-3.5">
-                <div className="h-11 w-11 rounded-2xl bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] flex items-center justify-center shrink-0">
+                <div className="h-11 w-11 rounded-2xl bg-emerald-50 text-[#047857] border border-emerald-200 flex items-center justify-center shrink-0">
                   <Wallet className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold text-[#0A0A0A]">Pre-Paid Telephony &amp; AI Voice Wallet</h2>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#047857] animate-pulse" />
-                      Carrier Ready
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
-                    Direct-at-cost metered rates for Plivo duplex voice calls and Meta WhatsApp sessions.
+                  <h2 className="text-lg font-semibold text-[#111827]">
+                    Calling &amp; WhatsApp Wallet
+                  </h2>
+                  <p className="text-sm text-zinc-600">
+                    Pay-as-you-go balance for voice calls and WhatsApp sessions.
                   </p>
                 </div>
               </div>
 
-              {/* Dev Simulation Controls */}
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] font-medium text-[#9CA3AF] mr-1">Dev Sandbox:</span>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => handleSimulateDebit('VOICE_CALL')}
                   disabled={simulatingDebit}
-                  className="rounded-full text-xs font-medium border-[#E5E7EB] hover:bg-[#F8F9FA] h-8"
+                  className="rounded-full text-xs border-zinc-300 bg-white hover:bg-zinc-50 h-8"
                 >
                   <Phone className="mr-1.5 h-3 w-3 text-[#047857]" />
-                  Simulate Call (-₹15)
+                  Test Call (-₹15)
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => handleSimulateDebit('WHATSAPP_QUALIFICATION')}
                   disabled={simulatingDebit}
-                  className="rounded-full text-xs font-medium border-[#E5E7EB] hover:bg-[#F8F9FA] h-8"
+                  className="rounded-full text-xs border-zinc-300 bg-white hover:bg-zinc-50 h-8"
                 >
-                  <MessageSquare className="mr-1.5 h-3 w-3 text-emerald-600" />
-                  Simulate WA (-₹3)
+                  <MessageSquare className="mr-1.5 h-3 w-3 text-[#047857]" />
+                  Test WhatsApp (-₹3)
                 </Button>
               </div>
             </div>
 
-            {/* 3 Metric & Action Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6">
-              
-              {/* Card 1: Balance & Quick Deposit */}
-              <div className="rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] p-5 flex flex-col justify-between">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="rounded-2xl bg-white border border-zinc-200 p-5 flex flex-col justify-between space-y-4">
                 <div>
-                  <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider">Available Balance</span>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-3xl font-extrabold text-[#0A0A0A] font-mono tracking-tight">
-                      ₹{(wallet?.balance ?? 0).toLocaleString('en-IN')}
-                    </span>
-                    <span className="text-xs font-medium text-[#6B7280]">INR</span>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                    Available Balance
                   </div>
-                  <p className="text-[11px] text-[#6B7280] mt-1">
-                    ~{wallet ? Math.floor(wallet.balance / (wallet.unitRates.voicePerMinute || 12)) : 0} connected voice mins (~{wallet ? Math.floor((wallet.balance / (wallet.unitRates.voicePerMinute || 12)) * 2.2) : 0} cold dials)
-                  </p>
+                  <div className="mt-2 text-3xl font-semibold text-[#111827]">
+                    ₹{(wallet?.balance ?? 0).toLocaleString('en-IN')}
+                  </div>
+                  <div className="text-xs text-zinc-500 mt-1">
+                    ~{wallet ? Math.floor(wallet.balance / (wallet.unitRates.voicePerMinute || 12)) : 0} voice minutes available
+                  </div>
                 </div>
 
-                <div className="mt-5 pt-4 border-t border-[#E5E7EB]">
-                  <span className="text-[11px] font-semibold text-[#4B5563] block mb-2">Instant Razorpay Top-Up:</span>
+                <div className="pt-4 border-t border-zinc-100">
+                  <div className="text-xs font-medium text-zinc-600 mb-2">Quick Top-Up (Razorpay)</div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {[1000, 2500, 5000, 10000].map((amt) => (
                       <button
@@ -678,11 +656,7 @@ export function PricingPage() {
                         type="button"
                         onClick={() => handleDeposit(amt)}
                         disabled={depositingAmount !== null}
-                        className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
-                          amt === 2500
-                            ? 'bg-[#0A0A0A] text-white border-[#0A0A0A] hover:bg-[#1F2937]'
-                            : 'bg-white text-[#0A0A0A] border-[#E5E7EB] hover:bg-[#F3F4F6]'
-                        }`}
+                        className="py-1.5 px-2 rounded-lg text-xs font-semibold border border-zinc-200 bg-[#FAF9F5] hover:bg-zinc-100 text-[#111827] cursor-pointer"
                       >
                         {depositingAmount === amt ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin mx-auto" />
@@ -695,354 +669,223 @@ export function PricingPage() {
                 </div>
               </div>
 
-              {/* Card 2: Transparent Unit Rates */}
-              <div className="rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] p-5 flex flex-col justify-between">
-                <div>
-                  <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider">Unit Usage Rates</span>
-                  <div className="mt-3 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
-                      <div className="flex items-center gap-2">
-                        <PhoneCall className="h-3.5 w-3.5 text-[#047857]" />
-                        <span className="font-medium text-[#0A0A0A]">ElevenLabs Voice (30s pulse)</span>
-                      </div>
-                      <span className="font-mono font-bold text-[#0A0A0A] bg-white px-2 py-0.5 rounded border border-[#E5E7EB]">
-                        ₹{wallet?.unitRates.voicePerMinute ?? 12} / min
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
-                      <div className="flex items-center gap-2">
-                        <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
-                        <span className="font-medium text-[#0A0A0A]">WhatsApp Inbound Lead</span>
-                      </div>
-                      <span className="font-mono font-bold text-[#0A0A0A] bg-white px-2 py-0.5 rounded border border-[#E5E7EB]">
-                        ₹{wallet?.unitRates.whatsappPerLead ?? 3} / lead
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <PhoneCall className="h-3.5 w-3.5 text-amber-500" />
-                        <span className="font-medium text-[#0A0A0A]">ElevenLabs Studio Voice</span>
-                      </div>
-                      <span className="font-mono font-bold text-[#047857]">
-                        Included
-                      </span>
-                    </div>
-                  </div>
+              <div className="rounded-2xl bg-white border border-zinc-200 p-5 space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                  Standard Usage Rates
                 </div>
-
-                <div className="mt-4 pt-3 border-t border-[#E5E7EB] text-[11px] text-[#6B7280] flex items-center justify-between">
-                  <span>ElevenLabs Flash v2.5 + Plivo</span>
-                  <span className="text-[#047857] font-semibold">Widget &amp; Telegram Free</span>
+                <div className="space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                    <span className="flex items-center gap-2 text-zinc-700">
+                      <PhoneCall className="h-4 w-4 text-[#047857]" />
+                      AI Voice Call
+                    </span>
+                    <span className="font-semibold text-[#111827]">
+                      ₹{wallet?.unitRates.voicePerMinute ?? 12} / min
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                    <span className="flex items-center gap-2 text-zinc-700">
+                      <MessageSquare className="h-4 w-4 text-[#047857]" />
+                      WhatsApp Session
+                    </span>
+                    <span className="font-semibold text-[#111827]">
+                      ₹{wallet?.unitRates.whatsappPerLead ?? 3} / lead
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-zinc-700">Website Chat &amp; Telegram</span>
+                    <span className="font-semibold text-[#047857]">Free</span>
+                  </div>
                 </div>
               </div>
 
-              {/* Card 3: Auto-Recharge Safeguard */}
-              <div className="rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] p-5 flex flex-col justify-between">
+              <div className="rounded-2xl bg-white border border-zinc-200 p-5 flex flex-col justify-between space-y-4">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider">Auto-Recharge Safeguard</span>
+                    <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                      Auto-Recharge
+                    </span>
                     <button
                       type="button"
                       onClick={handleToggleAutoRecharge}
                       disabled={updatingAutoRecharge}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        wallet?.autoRecharge.enabled ? 'bg-[#047857]' : 'bg-[#D1D5DB]'
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        wallet?.autoRecharge.enabled ? 'bg-[#047857]' : 'bg-zinc-300'
                       }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
                           wallet?.autoRecharge.enabled ? 'translate-x-4' : 'translate-x-0'
                         }`}
                       />
                     </button>
                   </div>
-
-                  <p className="text-xs text-[#6B7280] mt-2 leading-relaxed">
-                    Automatically tops up balance so AI voice calling never cuts out during an active inbound lead call.
+                  <p className="text-sm text-zinc-600 mt-2 leading-relaxed">
+                    Automatically tops up your balance so active buyer calls never drop.
                   </p>
+                </div>
 
-                  <div className="mt-4 bg-white rounded-xl p-3 border border-[#E5E7EB] space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#6B7280]">Trigger Threshold:</span>
-                      <span className="font-mono font-bold text-[#0A0A0A]">
-                        &lt; ₹{(wallet?.autoRecharge.threshold ?? 500).toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#6B7280]">Auto-Top-Up:</span>
-                      <span className="font-mono font-bold text-[#047857]">
-                        +₹{(wallet?.autoRecharge.rechargeAmount ?? 2000).toLocaleString('en-IN')}
-                      </span>
-                    </div>
+                <div className="rounded-xl bg-[#FAF9F5] border border-zinc-200 p-3 text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-zinc-500">When below:</span>
+                    <span className="font-semibold text-[#111827]">
+                      ₹{(wallet?.autoRecharge.threshold ?? 500).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-zinc-500">Top-up amount:</span>
+                    <span className="font-semibold text-[#047857]">
+                      +₹{(wallet?.autoRecharge.rechargeAmount ?? 2000).toLocaleString('en-IN')}
+                    </span>
                   </div>
                 </div>
-
-                <div className="mt-3 pt-3 border-t border-[#E5E7EB] flex items-center gap-1.5 text-[11px] text-[#6B7280]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#047857] shrink-0" />
-                  <span>Razorpay INR Protected</span>
-                </div>
               </div>
-
             </div>
           </div>
         </section>
       )}
 
-      {/* ── Interactive Dual-Impact ROI Calculators ── */}
-      <section className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 mb-20 space-y-10">
-        
-        {/* Calculator 1: Brokerage Team Investment Calculator */}
-        <div className="bg-white rounded-3xl p-8 border border-[#E5E7EB] shadow-xs">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-2.5 rounded-xl bg-[#F8F9FA] text-[#0A0A0A] border border-[#E5E7EB]">
-              <Calculator className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-[#0A0A0A]">Brokerage Team Investment Calculator</h2>
-              <p className="text-xs text-[#6B7280] mt-0.5">Adjust active producer seat count to project annual earnest money protection</p>
-            </div>
+      {/* ── Clean Plan Comparison Table ── */}
+      <section className="py-20 px-5 sm:px-8 bg-[#FAF9F5] border-y border-zinc-200/80">
+        <div className="max-w-5xl mx-auto space-y-10">
+          <div className="text-center space-y-2">
+            <h2 className="font-serif font-normal text-3xl sm:text-4xl text-[#111827]">
+              Compare what&apos;s included
+            </h2>
+            <p className="text-base text-zinc-600">
+              Every feature across all three plans at a glance.
+            </p>
           </div>
 
-          <div className="space-y-6">
-            <div>
-              <div className="flex justify-between items-center text-xs font-semibold mb-2">
-                <span className="text-[#4B5563] flex items-center gap-2">
-                  <Users className="h-4 w-4 text-[#9CA3AF]" /> Active Agents &amp; Transaction Coordinators:
-                </span>
-                <span className="text-[#0A0A0A] text-sm font-bold font-mono bg-[#F8F9FA] px-3 py-1 rounded-lg border border-[#E5E7EB]">
-                  {seats} Licensed Seats
-                </span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="50"
-                value={seats}
-                onChange={(e) => setSeats(Number(e.target.value))}
-                className="w-full h-2 bg-[#F3F4F6] rounded-lg appearance-none cursor-pointer accent-[#047857]"
-              />
+          <div className="bg-white rounded-3xl border border-zinc-200 overflow-hidden shadow-2xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-zinc-700 border-collapse">
+                <thead>
+                  <tr className="bg-[#FAF9F5] border-b border-zinc-200 text-[#111827] font-semibold">
+                    <th className="py-4 px-6">Feature</th>
+                    <th className="py-4 px-4 text-center">Solo</th>
+                    <th className="py-4 px-4 text-center text-[#047857] bg-emerald-50/50">
+                      Brokerage Team
+                    </th>
+                    <th className="py-4 px-4 text-center">Enterprise</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature}>
+                      <td className="py-4 px-6 font-medium text-[#111827]">{row.feature}</td>
+                      {(['solo', 'team', 'enterprise'] as const).map((tier) => {
+                        const val = row[tier];
+                        return (
+                          <td
+                            key={tier}
+                            className={`py-4 px-4 text-center ${
+                              tier === 'team' ? 'bg-emerald-50/25 font-medium text-[#047857]' : ''
+                            }`}
+                          >
+                            {typeof val === 'boolean' ? (
+                              val ? (
+                                <Check className="h-4 w-4 text-[#047857] mx-auto" />
+                              ) : (
+                                <span className="text-zinc-300">—</span>
+                              )
+                            ) : (
+                              val
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-5 rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] text-center">
-              <div>
-                <p className="text-xs text-[#6B7280]">Monthly Team Cost</p>
-                <p className="text-2xl font-bold text-[#0A0A0A] font-mono mt-1">${calculateTeamPrice()}/mo</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#6B7280]">Protected Earnest Money Pipeline</p>
-                <p className="text-2xl font-bold text-[#047857] font-mono mt-1">${(seats * 25000).toLocaleString()}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#6B7280]">E&amp;O Defense ROI</p>
-                <p className="text-2xl font-bold text-[#0A0A0A] font-mono mt-1">{Math.round((seats * 25000) / (calculateTeamPrice() * 12))}x Value</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Calculator 2: Speed-to-Lead Revenue Growth Engine */}
-        <div className="bg-white rounded-3xl p-8 border border-[#E5E7EB] shadow-xs">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-2.5 rounded-xl bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
-              <Zap className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-[#0A0A0A]">Speed-to-Lead Revenue Growth Engine</h2>
-                <span className="text-[10px] font-semibold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] px-2 py-0.5 rounded-full">
-                  HBR Benchmark
-                </span>
-              </div>
-              <p className="text-xs text-[#6B7280] mt-0.5">
-                Responding under 60 seconds increases contact &amp; qualification rates by 391%.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-[#F8F9FA] p-6 rounded-2xl border border-[#E5E7EB]">
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between items-center text-xs text-[#6B7280] mb-1.5 font-medium">
-                  <label>Inbound Buyer Inquiries / Month</label>
-                  <span className="text-xs font-bold text-[#0A0A0A] font-mono bg-white px-2 py-0.5 rounded border border-[#E5E7EB]">
-                    {monthlyLeads} leads
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="300"
-                  step="5"
-                  value={monthlyLeads}
-                  onChange={(e) => setMonthlyLeads(Number(e.target.value))}
-                  className="w-full h-2 bg-white rounded-lg appearance-none cursor-pointer accent-[#047857]"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center text-xs text-[#6B7280] mb-1.5 font-medium">
-                  <label>Avg Commission per Deal (GCI)</label>
-                  <span className="text-xs font-bold text-[#0A0A0A] font-mono bg-white px-2 py-0.5 rounded border border-[#E5E7EB]">
-                    ${avgCommission.toLocaleString()}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="3000"
-                  max="35000"
-                  step="1000"
-                  value={avgCommission}
-                  onChange={(e) => setAvgCommission(Number(e.target.value))}
-                  className="w-full h-2 bg-white rounded-lg appearance-none cursor-pointer accent-[#047857]"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col justify-center items-center bg-white p-5 rounded-xl border border-[#E5E7EB] text-center">
-              <span className="text-[11px] uppercase tracking-wider font-semibold text-[#6B7280] mb-1">
-                Projected Additional Annual GCI
-              </span>
-              <div className="text-4xl font-extrabold text-[#047857] tracking-tight font-mono">
-                +${extraGciPerYear.toLocaleString()}
-              </div>
-              <p className="text-xs text-[#6B7280] mt-2">
-                Yields ~<strong className="text-[#0A0A0A]">{extraDealsPerYear} extra closed deals</strong> per year from sub-60s voice qualification &amp; tour scheduling.
-              </p>
-            </div>
-          </div>
-        </div>
-
-      </section>
-
-      {/* ── Feature Comparison Matrix ── */}
-      <section className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 mb-20">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">Compare Platform Capabilities</h2>
-          <p className="text-xs sm:text-sm text-[#6B7280] mt-1.5">Transparent breakdown of features across all three tiers</p>
-        </div>
-
-        <div className="bg-white rounded-3xl border border-[#E5E7EB] overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-[#4B5563] border-collapse">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[#0A0A0A] font-semibold">
-                  <th className="py-4 px-6 text-xs">Feature</th>
-                  <th className="py-4 px-4 text-center">Solo Producer</th>
-                  <th className="py-4 px-4 text-center bg-[#ECFDF5]/50 text-[#047857]">Brokerage Team</th>
-                  <th className="py-4 px-4 text-center">Enterprise Platform</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3F4F6]">
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">ElevenLabs + Plivo AI Voice Calling (30s pulse)</td>
-                  <td className="py-3.5 px-4 text-center font-semibold text-[#0A0A0A]">500 mins</td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30 font-semibold text-[#047857]">1,600 mins</td>
-                  <td className="py-3.5 px-4 text-center font-semibold text-[#0A0A0A]">4,000 mins</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">Unlimited Website Chat Widget &amp; Telegram AI Bot</td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">WhatsApp Coexistence Mode + PDF &amp; Maps Dispatch</td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">Plivo Batch Dialing Campaigns &amp; Live Warm Transfer</td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">Contract PDF Extraction, Deadlines &amp; Citations</td>
-                  <td className="py-3.5 px-4 text-center">Up to 50 deals</td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30 font-semibold text-[#047857]">Unlimited</td>
-                  <td className="py-3.5 px-4 text-center font-semibold text-[#0A0A0A]">Unlimited</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">Licensed Team Seats (Google-Verified RBAC Invites)</td>
-                  <td className="py-3.5 px-4 text-center">1 seat</td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30 font-semibold text-[#047857]">10 seats</td>
-                  <td className="py-3.5 px-4 text-center font-semibold text-[#0A0A0A]">100 seats</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">CSV Lead Import, Tenant API Keys &amp; HMAC Webhooks</td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-6 font-medium text-[#0A0A0A]">Isolated Plivo Subaccount &amp; Tenant Audit Trail</td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center bg-[#ECFDF5]/30"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                  <td className="py-3.5 px-4 text-center"><Check className="h-4 w-4 text-[#047857] mx-auto" /></td>
-                </tr>
-              </tbody>
-            </table>
           </div>
         </div>
       </section>
 
       {/* ── FAQ Accordion ── */}
-      <section className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 mb-20">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl font-bold text-[#0A0A0A] tracking-tight">Frequently Asked Questions</h2>
-          <p className="text-xs text-[#6B7280] mt-1">Everything you need to know about pricing, billing, and legal defense</p>
-        </div>
+      <section className="py-20 sm:py-24 px-5 sm:px-8 bg-white">
+        <div className="max-w-3xl mx-auto space-y-10">
+          <div className="text-center space-y-2">
+            <h2 className="font-serif font-normal text-3xl sm:text-4xl text-[#111827]">
+              Questions about pricing
+            </h2>
+            <p className="text-base text-zinc-600">
+              Clear answers on calling minutes, channels, and billing.
+            </p>
+          </div>
 
-        <div className="space-y-3">
-          {faqs.map((faq, idx) => (
-            <div
-              key={idx}
-              className="rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden transition-all shadow-xs"
-            >
-              <button
-                type="button"
-                onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                className="w-full p-5 text-left flex items-center justify-between gap-4 font-semibold text-sm text-[#0A0A0A] hover:bg-[#F8F9FA] transition-colors"
-              >
-                <span>{faq.q}</span>
-                <ChevronDown className={`h-4 w-4 text-[#6B7280] shrink-0 transition-transform duration-200 ${openFaq === idx ? 'rotate-180 text-[#047857]' : ''}`} />
-              </button>
-              {openFaq === idx && (
-                <div className="px-5 pb-5 text-xs text-[#4B5563] leading-relaxed border-t border-[#F3F4F6] pt-3">
-                  {faq.a}
+          <div className="divide-y divide-zinc-200 border-t border-b border-zinc-200">
+            {PRICING_FAQS.map((faq, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={faq.q} className="py-5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    className="w-full flex items-center justify-between gap-4 text-left cursor-pointer group"
+                  >
+                    <span className="text-base sm:text-lg font-medium text-[#111827] group-hover:text-[#047857] transition-colors">
+                      {faq.q}
+                    </span>
+                    <ChevronDown
+                      className={`h-5 w-5 text-zinc-400 shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-[#047857]' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <p className="mt-3 text-[15px] text-zinc-600 leading-relaxed pr-8">
+                      {faq.a}
+                    </p>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* ── Bottom CTA ── */}
-      <section className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
-        <div className="rounded-3xl bg-white border border-[#E5E7EB] p-10 sm:p-14 relative overflow-hidden shadow-xs space-y-4">
-          <div className="max-w-2xl mx-auto space-y-3">
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#0A0A0A]">
-              Ready to launch your AI sales workspace?
-            </h2>
-            <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xl mx-auto">
-              Verify with Google, choose your plan via Razorpay, and connect your WhatsApp, Plivo AI line, and property inventory in minutes.
-            </p>
-            <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Button asChild size="lg" className="rounded-full bg-[#0A0A0A] text-white hover:bg-[#1F2937] font-semibold text-xs px-6 h-11 shadow-xs">
-                <Link to="/signup">
-                  Launch Your Brokerage <ArrowRight className="ml-1.5 h-4 w-4 inline" />
+      {/* ── High-Contrast Closing CTA ── */}
+      <section className="pb-20 sm:pb-24 px-5 sm:px-8 bg-white">
+        <div className="max-w-5xl mx-auto">
+          <div
+            className="rounded-[32px] px-6 sm:px-14 py-16 sm:py-20 text-center bg-[#0E131F] text-white shadow-[0_24px_64px_rgba(14,19,31,0.2)]"
+            style={{
+              backgroundImage:
+                'radial-gradient(55% 65% at 20% 20%, rgba(217, 119, 6, 0.16) 0%, transparent 70%), radial-gradient(60% 70% at 85% 80%, rgba(16, 185, 129, 0.22) 0%, transparent 70%)',
+            }}
+          >
+            <div className="max-w-2xl mx-auto space-y-5">
+              <h2 className="font-serif font-normal text-3xl sm:text-5xl text-white leading-[1.1]">
+                Ready to start your 14-day free trial?
+              </h2>
+              <p className="text-base sm:text-lg text-zinc-300 leading-relaxed">
+                Set up your workspace, upload your first property brochure, and start answering buyers in minutes.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-4">
+                <Link
+                  to={user ? '/deals' : '/signup'}
+                  className="inline-flex items-center gap-2 h-12 px-8 rounded-full bg-white text-[#111827] text-[15px] font-semibold hover:bg-zinc-100 transition-colors"
+                >
+                  <span>{user ? 'Open Workspace' : 'Start 14-day free trial'}</span>
+                  <ArrowRight className="h-4 w-4" />
                 </Link>
-              </Button>
-              <Button asChild variant="outline" size="lg" className="rounded-full border-[#E5E7EB] bg-white text-[#0A0A0A] hover:bg-[#F8F9FA] text-xs px-6 h-11 font-medium shadow-2xs">
-                <Link to="/#cockpit">Explore Live Cockpit</Link>
-              </Button>
+                <Link
+                  to="/#showcase"
+                  className="inline-flex items-center h-12 px-7 rounded-full border border-white/25 bg-white/10 text-white text-[15px] font-medium hover:bg-white/15 transition-colors"
+                >
+                  Explore Platform
+                </Link>
+              </div>
             </div>
           </div>
         </div>
       </section>
+
+      <Footer />
     </div>
   );
 }
