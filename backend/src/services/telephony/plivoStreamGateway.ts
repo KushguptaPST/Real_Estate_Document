@@ -596,21 +596,36 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
         }
       }
 
+      let mediaFramesReceived = 0;
+      let speechFramesDetected = 0;
+      let sttAttempts = 0;
+      let lastSttDebug = '';
+      let utteranceStartAt = 0;
+
       // Fallback silence timer when Deepgram live WS is not configured
       const silenceCheckTimer = setInterval(async () => {
         if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) return;
         if (state.audioAccumulator.length === 0 || state.processingTurn) return;
-        if (Date.now() - state.lastVoiceFrameAt < 1100) return;
+        const silenceMs = Date.now() - state.lastVoiceFrameAt;
+        const speechMs = utteranceStartAt ? Date.now() - utteranceStartAt : 0;
+        if (silenceMs < 800 && speechMs < 4500) return;
 
         const mulawBuf = Buffer.concat(state.audioAccumulator.splice(0));
+        utteranceStartAt = 0;
         if (mulawBuf.length < 2400) return; // Ignore < 300ms noise bursts
 
-        const wavBuf = wrapMulawInWav(mulawBuf);
-        const stt = await transcribeAudioBuffer(wavBuf, 'audio/wav');
-        if (stt.text && stt.provider !== 'fallback') {
-          await processBuyerUtterance(ws, state, stt.text);
+        sttAttempts++;
+        try {
+          const wavBuf = wrapMulawInWav(mulawBuf);
+          const stt = await transcribeAudioBuffer(wavBuf, 'audio/wav');
+          lastSttDebug = `${stt.provider}:${(stt.text || '').slice(0, 60)}`;
+          if (stt.text && stt.provider !== 'fallback') {
+            await processBuyerUtterance(ws, state, stt.text);
+          }
+        } catch (err: any) {
+          lastSttDebug = `err:${err.message}`;
         }
-      }, 350);
+      }, 300);
 
       frameHandler = (raw: Buffer | string) => {
         try {
@@ -635,6 +650,7 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
                 });
             }
           } else if (msg.event === 'media' && msg.media?.payload) {
+            mediaFramesReceived++;
             const frame = Buffer.from(msg.media.payload, 'base64');
             if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {
               state.deepgramWs.send(frame);
@@ -647,7 +663,9 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
                 samples++;
               }
               const avgPcmEnergy = energy / Math.max(1, samples);
-              if (avgPcmEnergy > 380) {
+              if (avgPcmEnergy > 220) {
+                speechFramesDetected++;
+                if (state.audioAccumulator.length === 0) utteranceStartAt = Date.now();
                 state.lastVoiceFrameAt = Date.now();
                 if (state.isSpeaking) {
                   sendBargeInClear(ws, state);
@@ -680,10 +698,11 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
         }
 
         const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
+        const diag = `[frames=${mediaFramesReceived}, speech=${speechFramesDetected}, stt=${sttAttempts}, last=${lastSttDebug || 'none'}]`;
         const summary =
           state.transcriptBuffer.length > 0
-            ? state.transcriptBuffer.map((t) => `${t.speaker}: ${t.text}`).join('\n')
-            : 'Voice call session completed.';
+            ? state.transcriptBuffer.map((t) => `${t.speaker}: ${t.text}`).join('\n') + `\n${diag}`
+            : `Voice call session completed. ${diag}`;
 
         await prisma.voiceCallSession.update({
           where: { id: state.sessionId },
