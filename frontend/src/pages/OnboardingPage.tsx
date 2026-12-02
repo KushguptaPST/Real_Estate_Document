@@ -41,6 +41,12 @@ export function OnboardingPage() {
   // Step 2: Advisor Phone & Workspace Activation
   const [advisorPhone, setAdvisorPhone] = useState('');
 
+  // Plivo Voice Number Setup
+  const [plivoPhone, setPlivoPhone] = useState('');
+  const [plivoCity, setPlivoCity] = useState('Bengaluru');
+  const [plivoAlias, setPlivoAlias] = useState('Eigen Estate Main');
+  const [plivoBusy, setPlivoBusy] = useState(false);
+
   const loadOnboarding = useCallback(async () => {
     const hasWarmCache = Boolean(organizationApi.getCachedOnboarding());
     try {
@@ -101,6 +107,30 @@ export function OnboardingPage() {
     }
   };
 
+  const handleConnectPlivoNumber = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPhone = plivoPhone.trim();
+    if (!cleanPhone || cleanPhone.length < 8) {
+      toast.error('Enter your Plivo phone number in E.164 format (e.g. +918031449728)');
+      return;
+    }
+    try {
+      setPlivoBusy(true);
+      const res = await organizationApi.provisionPlivoNumber({
+        phoneNumber: cleanPhone,
+        city: plivoCity.trim() || 'Bengaluru',
+        alias: plivoAlias.trim() || undefined,
+      });
+      toast.success(`Plivo number ${res.number.phoneNumber} connected to your organization!`);
+      setPlivoPhone('');
+      await loadOnboarding();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to connect Plivo number');
+    } finally {
+      setPlivoBusy(false);
+    }
+  };
+
   if (loading || !data) {
     return <WorkspacePageSkeleton variant="onboarding" />;
   }
@@ -115,11 +145,6 @@ export function OnboardingPage() {
       title: 'WhatsApp Business Cloud API',
       desc: 'Meta Coexistence mode, PDF brochure dispatch, and interactive buyer buttons.',
       icon: MessageSquare,
-    },
-    {
-      title: 'Plivo India AI Voice Calling',
-      desc: 'Indian DIDs, outbound speed-to-lead cold calling, and live warm transfers.',
-      icon: PhoneCall,
     },
     {
       title: 'Embeddable Website Chat Widget',
@@ -362,13 +387,105 @@ export function OnboardingPage() {
         )}
       </div>
 
+      {/* Plivo Voice Calling Setup */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+              <PhoneCall className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Plivo AI Voice Calling</h3>
+              <p className="text-xs text-slate-500">
+                Link your purchased Plivo phone number to route inbound &amp; outbound AI calls to this workspace.
+              </p>
+            </div>
+          </div>
+          {data.details.plivoNumbers && data.details.plivoNumbers.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              {data.details.plivoNumbers.length} Number{data.details.plivoNumbers.length === 1 ? '' : 's'} Connected
+            </span>
+          )}
+        </div>
+
+        {data.details.plivoNumbers && data.details.plivoNumbers.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {data.details.plivoNumbers.map((num) => (
+              <div
+                key={num.id}
+                className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="text-sm font-bold font-mono text-emerald-950">{num.phoneNumber}</div>
+                  <div className="text-[11px] text-emerald-800">
+                    {num.city || 'India'} {num.isPrimary ? '• Primary Line' : ''}
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-700">
+                  Active
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleConnectPlivoNumber} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-1">
+          <div className="md:col-span-5">
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Plivo Number (E.164 format)
+            </label>
+            <input
+              value={plivoPhone}
+              onChange={(e) => setPlivoPhone(e.target.value)}
+              placeholder="+918031449728"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:border-slate-900"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              City
+            </label>
+            <input
+              value={plivoCity}
+              onChange={(e) => setPlivoCity(e.target.value)}
+              placeholder="Bengaluru"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-slate-900"
+            />
+          </div>
+
+          <div className="md:col-span-4 flex gap-2">
+            <div className="flex-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Alias (optional)
+              </label>
+              <input
+                value={plivoAlias}
+                onChange={(e) => setPlivoAlias(e.target.value)}
+                placeholder="Eigen Estate Main"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-slate-900"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={plivoBusy}
+              className="self-end px-4 py-2.5 rounded-xl bg-[#0A0A0A] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              {plivoBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{plivoBusy ? 'Linking...' : 'Link Number'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
       {/* Upcoming / Future Channels */}
       <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Upcoming Channel Integrations</h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              These channels are scheduled for future rollout; Telegram Bot is the active channel right now.
+              These channels are scheduled for future rollout; Telegram Bot and Plivo Voice are active right now.
             </p>
           </div>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-200/70 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
@@ -376,7 +493,7 @@ export function OnboardingPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {futureChannels.map((ch) => {
             const Icon = ch.icon;
             return (
