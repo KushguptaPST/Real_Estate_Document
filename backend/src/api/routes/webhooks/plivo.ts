@@ -82,11 +82,18 @@ router.post('/inbound', async (req: Request, res: Response) => {
     update: { status: 'RINGING' },
   });
 
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { name: true },
+  });
+  const orgName = org?.name || 'Eigen Estate';
+  const advisorName = process.env['PLIVO_ADVISOR_NAME'] || 'Rahul';
+
   const firstName = lead.fullName.split(' ')[0];
   const greeting =
     firstName && !lead.fullName.startsWith('Caller ')
-      ? `Hi ${firstName}, thanks for calling back! How can I help with your property search today?`
-      : 'Hi, thanks for calling! I am the AI property advisor. Which location and budget are you looking at?';
+      ? `Hi ${firstName}, this is ${advisorName} from ${orgName}. Thanks for calling! How can I help with your property search today?`
+      : `Hi, this is ${advisorName} from ${orgName}. Thanks for calling! Which location and budget are you looking at?`;
 
   const xml = plivoService.buildStreamAnswerXml({
     streamWsUrl: buildStreamWsUrl(req, session.id),
@@ -164,8 +171,14 @@ router.post('/answer/:sessionId', async (req: Request, res: Response) => {
     }).catch(() => {});
   }
 
+  const org = await prisma.organization.findUnique({
+    where: { id: session.organizationId },
+    select: { name: true },
+  });
+  const orgName = org?.name || 'Eigen Estate';
+  const advisorName = process.env['PLIVO_ADVISOR_NAME'] || 'Rahul';
   const firstName = session.lead?.fullName?.split(' ')[0] || 'there';
-  const greeting = `Hi ${firstName}, calling regarding your property inquiry. Could you share which micro-market, budget, and configuration you are looking for?`;
+  const greeting = `Hi ${firstName}, this is ${advisorName} calling from ${orgName}. Thanks for your property inquiry! Which location and budget are you looking at?`;
 
   const xml = plivoService.buildStreamAnswerXml({
     streamWsUrl: buildStreamWsUrl(req, session.id),
