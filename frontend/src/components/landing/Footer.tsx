@@ -96,7 +96,7 @@ export function Footer() {
       </div>
 
       <div className="max-w-6xl mx-auto pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-zinc-500">
-        <span>Eigen Estate by Prop-Via &copy; {new Date().getFullYear()}</span>
+        <span>Eigen Estate &copy; {new Date().getFullYear()}</span>
         <span>eigenestate.com</span>
       </div>
     </footer>
