@@ -158,7 +158,14 @@ export async function provisionDidForOrg(
   if (!org) throw new Error('Organization not found');
 
   const channel = await getOrCreateOrgChannel(organizationId);
-  const sub = await provisionSubaccountForOrg(organizationId, org.name);
+  let sub: { subaccountId: string; isSimulated: boolean };
+  try {
+    sub = await provisionSubaccountForOrg(organizationId, org.name);
+  } catch (err: any) {
+    if (!params.phoneNumber) throw err;
+    logger.warn(`[Plivo Provisioning] Subaccount creation skipped while linking existing number: ${err.message}`);
+    sub = { subaccountId: channel.plivoSubaccountId || 'main_account', isSimulated: false };
+  }
   const { authId, authToken } = getMasterCredentials();
 
   // Generate or sanitize requested DID
