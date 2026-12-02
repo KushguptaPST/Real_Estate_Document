@@ -10,6 +10,7 @@ export interface TranscriptionResult {
   text: string;
   provider: 'deepgram' | 'gemini' | 'fallback';
   confidence?: number;
+  error?: string;
 }
 
 export async function transcribeAudioBuffer(
@@ -51,44 +52,53 @@ export async function transcribeAudioBuffer(
 
   // 2. Gemini Multimodal Audio Transcription
   const geminiKey = process.env['GEMINI_API_KEY'];
+  let lastGeminiError = '';
   if (geminiKey) {
-    try {
-      const ai = new GoogleGenAI({ apiKey: geminiKey });
-      const model = process.env['GEMINI_MODEL'] || 'gemini-3.5-flash-lite';
-      const base64Audio = audioBuffer.toString('base64');
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
+    const configured = process.env['GEMINI_MODEL'] || 'gemini-3.5-flash-lite';
+    const candidateModels = Array.from(new Set([configured, 'gemini-3.5-flash-lite']));
+    const base64Audio = audioBuffer.toString('base64');
 
-      const response = await ai.models.generateContent({
-        model,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  mimeType,
-                  data: base64Audio,
+    for (const model of candidateModels) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  inlineData: {
+                    mimeType,
+                    data: base64Audio,
+                  },
                 },
-              },
-              {
-                text: 'Transcribe this customer voice message accurately in plain English (translate Hindi/regional words into clear English if needed while preserving property names, locations, and budget numbers). Output ONLY the transcribed text.',
-              },
-            ],
-          },
-        ],
-        config: { temperature: 0.1 },
-      });
+                {
+                  text: 'Transcribe this customer voice message accurately in plain English (translate Hindi/regional words into clear English if needed while preserving property names, locations, and budget numbers). Output ONLY the transcribed text.',
+                },
+              ],
+            },
+          ],
+          config: { temperature: 0.1 },
+        });
 
-      const text = response.text?.trim();
-      if (text) {
-        return { text, provider: 'gemini' };
+        const text = response.text?.trim();
+        if (text) {
+          return { text, provider: 'gemini' };
+        }
+        lastGeminiError = `${model}:empty`;
+      } catch (err: any) {
+        lastGeminiError = `${model}:${err.message}`;
+        logger.warn(`[Transcription] Gemini audio (${model}) failed: ${err.message}`);
       }
-    } catch (err: any) {
-      logger.warn(`[Transcription] Gemini audio fallback failed: ${err.message}`);
     }
+  } else {
+    lastGeminiError = 'no_gemini_key';
   }
 
   return {
     text: 'Customer sent an audio voice note asking about property details.',
     provider: 'fallback',
+    error: lastGeminiError,
   };
 }

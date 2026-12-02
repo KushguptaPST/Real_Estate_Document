@@ -618,7 +618,7 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
         try {
           const wavBuf = wrapMulawInWav(mulawBuf);
           const stt = await transcribeAudioBuffer(wavBuf, 'audio/wav');
-          lastSttDebug = `${stt.provider}:${(stt.text || '').slice(0, 60)}`;
+          lastSttDebug = `${stt.provider}:${stt.error || (stt.text || '').slice(0, 60)}`;
           if (stt.text && stt.provider !== 'fallback') {
             await processBuyerUtterance(ws, state, stt.text);
           }
