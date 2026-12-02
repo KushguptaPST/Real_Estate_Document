@@ -214,28 +214,45 @@ async function synthesizeCallAudioMulaw(
 }
 
 /**
- * Wraps raw mulaw bytes in a simple WAV header so offline/Gemini STT can decode it cleanly.
+ * Decodes a single ITU G.711 mu-law byte into a signed 16-bit linear PCM sample.
+ * Note: mu-law silence is 0xFF (255) / 0x7F (127), both of which decode to 0.
+ */
+function mulawByteToPcm16(uVal: number): number {
+  const u = (~uVal) & 0xff;
+  const sign = u & 0x80;
+  const exponent = (u >> 4) & 0x07;
+  const mantissa = u & 0x0f;
+  let sample = ((mantissa << 3) + 0x84) << exponent;
+  sample -= 0x84;
+  return sign ? -sample : sample;
+}
+
+/**
+ * Decodes raw 8kHz mu-law bytes into a standard 16-bit linear PCM WAV (format 1)
+ * so Gemini Multimodal Audio and Deepgram can decode it natively.
  */
 function wrapMulawInWav(mulawBytes: Buffer): Buffer {
-  const header = Buffer.alloc(58);
+  const pcmDataLen = mulawBytes.length * 2;
+  const header = Buffer.alloc(44);
   header.write('RIFF', 0);
-  header.writeUInt32LE(50 + mulawBytes.length, 4);
+  header.writeUInt32LE(36 + pcmDataLen, 4);
   header.write('WAVE', 8);
   header.write('fmt ', 12);
-  header.writeUInt32LE(18, 16); // fmt chunk size
-  header.writeUInt16LE(7, 20);  // format = 7 (ITU G.711 mu-law)
+  header.writeUInt32LE(16, 16); // PCM fmt chunk size
+  header.writeUInt16LE(1, 20);  // format = 1 (Linear PCM)
   header.writeUInt16LE(1, 22);  // mono
   header.writeUInt32LE(8000, 24);
-  header.writeUInt32LE(8000, 28);
-  header.writeUInt16LE(1, 32);
-  header.writeUInt16LE(8, 34);
-  header.writeUInt16LE(0, 36);
-  header.write('fact', 38);
-  header.writeUInt32LE(4, 42);
-  header.writeUInt32LE(mulawBytes.length, 46);
-  header.write('data', 50);
-  header.writeUInt32LE(mulawBytes.length, 54);
-  return Buffer.concat([header, mulawBytes]);
+  header.writeUInt32LE(16000, 28); // byteRate = 8000 * 1 * 2
+  header.writeUInt16LE(2, 32);     // blockAlign = 2
+  header.writeUInt16LE(16, 34);    // bitsPerSample = 16
+  header.write('data', 36);
+  header.writeUInt32LE(pcmDataLen, 40);
+
+  const pcmBuf = Buffer.allocUnsafe(pcmDataLen);
+  for (let i = 0; i < mulawBytes.length; i++) {
+    pcmBuf.writeInt16LE(mulawByteToPcm16(mulawBytes[i]!), i * 2);
+  }
+  return Buffer.concat([header, pcmBuf]);
 }
 
 function sendBargeInClear(ws: WebSocket, state: ActiveStreamState): void {
@@ -576,17 +593,22 @@ export function attachPlivoStreamGateway(httpServer: HttpServer): WebSocketServe
           if (state.deepgramWs && state.deepgramWs.readyState === WebSocket.OPEN) {
             state.deepgramWs.send(frame);
           } else {
-            // Simple mulaw amplitude check for VAD/barge-in
+            // Decode mu-law samples to true 16-bit PCM amplitude for accurate VAD
             let energy = 0;
+            let samples = 0;
             for (let i = 0; i < frame.length; i += 4) {
-              energy += Math.abs(frame[i]! - 127);
+              energy += Math.abs(mulawByteToPcm16(frame[i]!));
+              samples++;
             }
-            const avgEnergy = energy / Math.max(1, Math.floor(frame.length / 4));
-            if (avgEnergy > 14) {
+            const avgPcmEnergy = energy / Math.max(1, samples);
+            if (avgPcmEnergy > 380) {
               state.lastVoiceFrameAt = Date.now();
               if (state.isSpeaking) {
                 sendBargeInClear(ws, state);
               }
+              state.audioAccumulator.push(frame);
+            } else if (state.audioAccumulator.length > 0 && Date.now() - state.lastVoiceFrameAt < 650) {
+              // Keep short trailing pause frames for clean word endings
               state.audioAccumulator.push(frame);
             }
           }
