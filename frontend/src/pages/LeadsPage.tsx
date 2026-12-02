@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { leadsApi, leadTasksApi, organizationApi, siteVisitsApi } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
@@ -1891,8 +1892,9 @@ export function LeadsPage() {
       </div>
 
       {/* ── Add Lead Modal ── */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+      {showAddModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 border border-slate-200 shadow-2xl space-y-4 animate-in fade-in duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -1974,8 +1976,9 @@ export function LeadsPage() {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* ── CSV Import Modal ── */}
       <CsvImportModal
@@ -1986,10 +1989,12 @@ export function LeadsPage() {
       />
 
       {/* ── Lead Quick-Details & Inbound Inquiry Modal ── */}
-      {selectedLeadForDetails && (() => {
-        const modalReq = getEffectiveRequirements(selectedLeadForDetails);
-        return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 overflow-y-auto">
+      {selectedLeadForDetails &&
+        createPortal(
+          (() => {
+            const modalReq = getEffectiveRequirements(selectedLeadForDetails);
+            return (
+              <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-8">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/80">
@@ -2280,7 +2285,9 @@ export function LeadsPage() {
           </div>
         </div>
         );
-      })()}
+      })(),
+      document.body,
+    )}
     </div>
   );
 }
