@@ -24,9 +24,9 @@ export function HeroSection() {
         </div>
 
         <h1 className="gsap-hero-title font-serif font-normal text-[2.75rem] sm:text-6xl lg:text-[72px] tracking-[-0.025em] text-[#111827] leading-[1.06]">
-          Answer every buyer.
+          Every buyer answered.
           <br />
-          Never miss a closing date.
+          Every deal closed on time.
         </h1>
 
         <p className="gsap-hero-desc text-base sm:text-[19px] text-zinc-600 max-w-[52ch] mx-auto leading-[1.65] font-normal">
